@@ -18,6 +18,9 @@ import { getOrderDetail, type AdminOrderDetail } from "@/server/admin/orders";
 import { formatAccountNumber } from "@/lib/payment-methods";
 import { requireAdmin } from "@/server/auth/admin";
 import { getAvatarUrls } from "@/server/roblox/users";
+import { robloxSendLink } from "@/lib/roblox-links";
+import { buttonVariants } from "@/components/ui/button";
+import { Send } from "lucide-react";
 
 export const metadata: Metadata = { title: adminCopy.detail.order };
 
@@ -78,6 +81,13 @@ function RobuxToSend({ order }: { order: AdminOrderDetail }) {
   const cancelled = order.status === "failed" || order.status === "expired";
   const unpaid = order.status === "pending";
   const label = cancelled ? t.notSent : unpaid ? t.unpaid : order.status === "completed" ? t.sent : t.toSend;
+  // Send Username, paid, buyer's Roblox ID known: one tap opens "Send Robux" in the Roblox app.
+  const sendLink =
+    order.robuxMethod === "send-username" &&
+    order.robloxUserId &&
+    (order.status === "paid" || order.status === "processing")
+      ? robloxSendLink(order.robloxUserId, order.robuxAmount)
+      : null;
   return (
     <div
       className={cn(
@@ -86,15 +96,23 @@ function RobuxToSend({ order }: { order: AdminOrderDetail }) {
       )}
     >
       <p className="text-xs font-semibold text-ink-700">{label}</p>
-      <p
-        className={cn(
-          "mt-1 flex items-center gap-2 text-2xl font-extrabold tracking-tight tabular-nums",
-          cancelled ? "text-ink-500 line-through" : "text-ink-900",
-        )}
-      >
-        <RobuxIcon tone="ink" className="size-6 shrink-0" aria-hidden="true" />
-        {formatNumber(order.robuxAmount, "id")} Robux
-      </p>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <p
+          className={cn(
+            "flex items-center gap-2 text-2xl font-extrabold tracking-tight tabular-nums",
+            cancelled ? "text-ink-500 line-through" : "text-ink-900",
+          )}
+        >
+          <RobuxIcon tone="ink" className="size-6 shrink-0" aria-hidden="true" />
+          {formatNumber(order.robuxAmount, "id")} Robux
+        </p>
+        {sendLink ? (
+          <a href={sendLink} className={buttonVariants({ size: "sm" })}>
+            <Send className="size-4" aria-hidden="true" />
+            {adminCopy.send.openApp}
+          </a>
+        ) : null}
+      </div>
       {order.robuxMethod === "gamepass" && !cancelled && !unpaid ? (
         <p className="mt-1.5 text-xs text-ink-700">
           {interpolate(t.viaGamepass, {

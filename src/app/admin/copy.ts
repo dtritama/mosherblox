@@ -490,4 +490,8 @@ export const adminCopy = {
       alt: "QRIS {name}",
     },
   },
+  send: {
+    /** Order page, next to the Robux amount: opens "Send Robux" for the buyer in the Roblox app. */
+    openApp: "Kirim di app Roblox",
+  },
 } as const;

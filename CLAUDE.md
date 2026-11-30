@@ -150,6 +150,11 @@ Rules:
   bayar" ping only. **Vouch:** completing an order queues `orderCompleted` → `vouchMessage()` to `DISCORD_VOUCH_WEBHOOK_URL` (public channel: masked name + avatar, item, running number; sent silently; no order ID, price, email). Locally that variable points at the test channel. `DISCORD_WEBHOOK_URL` is a secret (only in `.env.local` / server env). The worker reuses
   `server-only` code, so it runs with Node's `--conditions=react-server` (tsx in dev, esbuild bundle
   in prod; `pg-boss` is in `serverExternalPackages`).
+- **Sending Send Username orders** (no bot: Roblox only allows "Send Robux" in its app, so the
+  server never sends Robux and stores no Roblox login). On a paid / processing order the admin's
+  Robux box has "Kirim di app Roblox" (`lib/roblox-links.ts`, `roblox://navigation/currency_transfer`
+  with the buyer's user ID, as roblox.com's own Send button uses) → the admin sends in the app, then
+  "Tandai selesai".
 - **Roblox account check:** username fields (Robux panel, product dialog for username delivery)
   show `RobloxAccountCheck` — display name + avatar via `server/roblox/*` (Roblox public APIs,
   cached 1 h, rate-limited) and a required "Ya, ini akun Roblox saya" (`confirmedAccount`). The

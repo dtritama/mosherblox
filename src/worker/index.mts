@@ -63,12 +63,17 @@ await boss.work<NotifyJob>(QUEUES.notify, async ([job]) => {
     ? ((await fetchAvatarUrls([order.robloxUserId]).catch(() => ({}) as Record<number, string>))[order.robloxUserId] ??
       null)
     : null;
+  const data = job.data;
   const message =
-    job.data.kind === "orderCompleted"
+    data.kind === "orderCompleted"
       ? vouchMessage(order, await getCompletedNumber(order.completedAt ?? order.createdAt), avatarUrl)
-      : job.data.kind === "paymentClaimed"
+      : data.kind === "paymentClaimed"
         ? paymentClaimedMessage(order, avatarUrl)
-        : newOrderMessage(order, avatarUrl);
+        : data.kind === "newOrder"
+          ? newOrderMessage(order, avatarUrl)
+          : null;
+  // A job type this worker doesn't know (e.g. queued by a newer web app): skip, never guess.
+  if (!message) return log(`skipped unknown notification: ${(data as { kind: string }).kind} ${order.id}`);
   await postToDiscord(target, message); // throws → pg-boss retries with backoff
   log(`notified Discord: ${job.data.kind} ${order.id}`);
 });
