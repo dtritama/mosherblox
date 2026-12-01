@@ -75,8 +75,12 @@ export function RevenueChart({ bars, unit }: { bars: ChartBar[]; unit: string })
                 className="group relative flex h-full min-w-0 flex-1 items-end rounded-t-md outline-none hover:bg-brand-50 focus-visible:bg-brand-50 focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 <span
-                  className="mx-auto block w-full max-w-12 rounded-t-[4px] bg-brand-600 transition-colors group-hover:bg-brand-500 group-focus-visible:bg-brand-500"
-                  style={{ height: bar.revenue > 0 ? `max(${height}%, 3px)` : 0 }}
+                  className="mx-auto block w-full max-w-12 origin-bottom rounded-t-[4px] bg-brand-600 transition-colors group-hover:bg-brand-500 group-focus-visible:bg-brand-500 motion-safe:animate-dash-grow-y"
+                  style={{
+                    height: bar.revenue > 0 ? `max(${height}%, 3px)` : 0,
+                    // Left to right, the whole row within ~0.6 s whatever the number of bars.
+                    animationDelay: `${200 + Math.round((index / Math.max(1, bars.length - 1)) * 600)}ms`,
+                  }}
                 />
                 {empty ? null : (
                   <span

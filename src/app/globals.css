@@ -52,6 +52,29 @@
   --animate-drift: drift 7s ease-in-out infinite;
   --animate-banner-progress: banner-progress var(--banner-interval, 5s) linear forwards;
   --animate-underline: underline-in 0.9s 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* Admin dashboard: cards rise in, bars grow from their baseline (delay set per element). */
+  --animate-dash-rise: dash-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-dash-grow-y: dash-grow-y 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-dash-grow-x: dash-grow-x 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  @keyframes dash-rise {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0);
+    }
+  }
+
+  @keyframes dash-grow-y {
+    from {
+      transform: scaleY(0);
+    }
+  }
+
+  @keyframes dash-grow-x {
+    from {
+      transform: scaleX(0);
+    }
+  }
 
   @keyframes banner-progress {
     from {
@@ -201,7 +224,10 @@
   -webkit-text-stroke: 0.045em var(--color-coal);
   paint-order: stroke fill;
   text-shadow: 0 0.05em 0 var(--color-coal);
-  background-image: linear-gradient(var(--highlight-mark, var(--color-blush-200)), var(--highlight-mark, var(--color-blush-200)));
+  background-image: linear-gradient(
+    var(--highlight-mark, var(--color-blush-200)),
+    var(--highlight-mark, var(--color-blush-200))
+  );
   background-repeat: no-repeat;
   background-position: 0 96%;
   background-size: 100% 0.24em;

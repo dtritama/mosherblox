@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from "react";
 
 import { adminCopy } from "@/app/admin/copy";
 import { AdminShell } from "@/components/admin/admin-shell";
+import { CountUp } from "@/components/admin/count-up";
 import { RevenueChart, type ChartBar } from "@/components/admin/revenue-chart";
 import { RobuxIcon } from "@/components/ui/robux-icon";
 import { formatIDR, formatNumber, interpolate } from "@/i18n/format";
@@ -79,47 +80,57 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin/das
       <PeriodNav period={period} />
       {scope === "range" ? <RangeForm period={period} today={todayKey(now)} /> : null}
 
-      {/* Headline: revenue in the picked period, with the main counts next to it. */}
-      <section
-        aria-label={t.revenue}
-        className="mt-4 grid gap-6 rounded-[1.75rem] bg-brand-400 p-5 text-coal sm:p-7 lg:grid-cols-[1.1fr_1fr] lg:items-center"
-      >
-        <div>
-          <p className="text-sm font-semibold">{t.revenue}</p>
-          <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">{formatIDR(totals.revenue)}</p>
-          {scope === "all" ? null : (
-            <Change change={change} label={previousLabel} soFar={period.isCurrent} previous={previous?.revenue ?? 0} />
-          )}
+      {/* Keyed on the period: picking another one replays the entrance animations. */}
+      <div key={`${scope}:${period.key}`}>
+        {/* Headline: revenue in the picked period, with the main counts next to it. */}
+        <section
+          aria-label={t.revenue}
+          className="mt-4 grid gap-6 rounded-[1.75rem] bg-brand-400 p-5 text-coal motion-safe:animate-dash-rise sm:p-7 lg:grid-cols-[1.1fr_1fr] lg:items-center"
+        >
+          <div>
+            <p className="text-sm font-semibold">{t.revenue}</p>
+            <p className="mt-1 text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">
+              <CountUp value={totals.revenue} as="idr" />
+            </p>
+            {scope === "all" ? null : (
+              <Change
+                change={change}
+                label={previousLabel}
+                soFar={period.isCurrent}
+                previous={previous?.revenue ?? 0}
+              />
+            )}
+          </div>
+          <dl className="grid grid-cols-2 gap-2">
+            <Stat label={t.stats.orders} value={<CountUp value={totals.orders} />} />
+            <Stat
+              label={t.stats.average}
+              value={<CountUp value={totals.orders ? Math.round(totals.revenue / totals.orders) : 0} as="idr" />}
+            />
+            <Stat
+              label={t.stats.robux}
+              value={
+                <span className="inline-flex items-center gap-1.5">
+                  <RobuxIcon tone="ink" className="size-4" aria-hidden="true" />
+                  <CountUp value={totals.robux} />
+                </span>
+              }
+            />
+            <Stat label={t.stats.buyers} value={<CountUp value={totals.buyers} />} />
+          </dl>
+        </section>
+
+        <div className="mt-4 [animation-delay:80ms] motion-safe:animate-dash-rise">
+          <RevenueChart bars={bars} unit={t.chart.units[data.unit]} />
         </div>
-        <dl className="grid grid-cols-2 gap-2">
-          <Stat label={t.stats.orders} value={formatNumber(totals.orders, "id")} />
-          <Stat
-            label={t.stats.average}
-            value={formatIDR(totals.orders ? Math.round(totals.revenue / totals.orders) : 0)}
-          />
-          <Stat
-            label={t.stats.robux}
-            value={
-              <span className="inline-flex items-center gap-1.5">
-                <RobuxIcon tone="ink" className="size-4" aria-hidden="true" />
-                {formatNumber(totals.robux, "id")}
-              </span>
-            }
-          />
-          <Stat label={t.stats.buyers} value={formatNumber(totals.buyers, "id")} />
-        </dl>
-      </section>
 
-      <div className="mt-4">
-        <RevenueChart bars={bars} unit={t.chart.units[data.unit]} />
+        <div className="mt-4 grid gap-4 [animation-delay:160ms] motion-safe:animate-dash-rise lg:grid-cols-2">
+          <Breakdown title={t.items.title} empty={t.items.empty} rows={data.items} total={totals.revenue} />
+          <Breakdown title={t.payments.title} empty={t.payments.empty} rows={data.payments} total={totals.revenue} />
+        </div>
+
+        <StatusMix statuses={data.statuses} />
       </div>
-
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Breakdown title={t.items.title} empty={t.items.empty} rows={data.items} total={totals.revenue} />
-        <Breakdown title={t.payments.title} empty={t.payments.empty} rows={data.payments} total={totals.revenue} />
-      </div>
-
-      <StatusMix statuses={data.statuses} />
     </AdminShell>
   );
 }
@@ -372,14 +383,17 @@ function Breakdown({
         <p className="mt-6 mb-2 text-center text-sm text-ink-500">{empty}</p>
       ) : (
         <ul className="mt-4 grid gap-4">
-          {rows.map((row) => (
+          {rows.map((row, index) => (
             <li key={row.label}>
               <div className="flex items-baseline justify-between gap-3 text-sm">
                 <span className="min-w-0 truncate font-medium text-ink-900">{row.label}</span>
                 <span className="shrink-0 font-bold text-ink-900 tabular-nums">{formatIDR(row.revenue)}</span>
               </div>
               <div className="mt-1.5 h-1.5 rounded-full bg-brand-100">
-                <div className="h-full rounded-full bg-brand-600" style={{ width: `${(row.revenue / max) * 100}%` }} />
+                <div
+                  className="h-full origin-left rounded-full bg-brand-600 motion-safe:animate-dash-grow-x"
+                  style={{ width: `${(row.revenue / max) * 100}%`, animationDelay: `${300 + index * 70}ms` }}
+                />
               </div>
               <p className="mt-1 text-xs text-ink-500 tabular-nums">
                 {interpolate(t.ordersCount, { n: formatNumber(row.orders, "id") })}
@@ -415,7 +429,7 @@ function StatusMix({ statuses }: { statuses: Record<OrderStatus, number> }) {
   const rate = decided > 0 ? Math.round((paid / decided) * 100) : null;
   const share = (n: number) => (all > 0 ? Math.round((n / all) * 100) : 0);
   return (
-    <section className="mt-4 rounded-[1.75rem] border border-brand-100 bg-white p-4 sm:p-6">
+    <section className="mt-4 rounded-[1.75rem] border border-brand-100 bg-white p-4 [animation-delay:240ms] motion-safe:animate-dash-rise sm:p-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold text-ink-900">{t.statuses.title}</h2>
@@ -438,7 +452,10 @@ function StatusMix({ statuses }: { statuses: Record<OrderStatus, number> }) {
       </div>
 
       {/* Share of each status as one bar; the list below names every segment. */}
-      <div aria-hidden="true" className="mt-5 flex h-3 gap-0.5 overflow-hidden rounded-full bg-brand-50">
+      <div
+        aria-hidden="true"
+        className="mt-5 flex h-3 origin-left gap-0.5 overflow-hidden rounded-full bg-brand-50 [animation-delay:400ms] motion-safe:animate-dash-grow-x"
+      >
         {all > 0
           ? STATUS_ORDER.filter((status) => statuses[status] > 0).map((status) => (
               <span
