@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Field, inputClass, SummaryRow } from "@/components/checkout/form-parts";
 import { PreorderNote } from "@/components/checkout/preorder";
 import { PaymentStep } from "@/components/checkout/payment-step";
+import { GroupMembers } from "@/components/orders/group-members";
 import { ReviewForm } from "@/components/orders/review-form";
 import { PhoneInput } from "@/components/checkout/phone-input";
 import { SubmitError } from "@/components/checkout/submit-error";
@@ -135,7 +136,13 @@ export function CheckOrder() {
       <div className="overflow-hidden rounded-[2rem] border border-brand-100 bg-white shadow-xl shadow-brand-900/5">
         <AnimatePresence mode="wait" initial={false}>
           {order ? (
-            <OrderResult key={order.id} order={order} onChange={setOrder} onSearchAgain={searchAgain} />
+            <OrderResult
+              key={order.id}
+              order={order}
+              onChange={setOrder}
+              onSearchAgain={searchAgain}
+              onOpen={(id) => openRecent(id, order.whatsapp)}
+            />
           ) : (
             <m.form
               key="form"
@@ -222,10 +229,13 @@ function OrderResult({
   order: result,
   onChange,
   onSearchAgain,
+  onOpen,
 }: {
   order: Order;
   onChange: (order: Order) => void;
   onSearchAgain: () => void;
+  /** Open another order of the same group. */
+  onOpen: (id: string) => void;
 }) {
   const { locale, dict } = useI18n();
   const { contact } = useStoreSettings();
@@ -328,6 +338,12 @@ function OrderResult({
         </ol>
       </div>
 
+      {result.group ? (
+        <div className="border-b border-brand-100 p-4 sm:p-6">
+          <GroupMembers order={result} onOpen={onOpen} />
+        </div>
+      ) : null}
+
       {result.status === "pending" ? (
         <div className="border-b border-brand-100 bg-brand-50/40 p-4 sm:p-6">
           <PaymentStep order={result} onChange={onChange} />
@@ -409,6 +425,7 @@ function OrderResult({
           <SummaryRow label={t.details.item} value={result.item[locale]} />
           <SummaryRow label={t.details.account} value={result.account} />
           <SummaryRow label={t.details.payment} value={result.payment} />
+          {result.group ? <SummaryRow label={t.group.total} value={formatIDR(result.group.total)} /> : null}
         </dl>
         <div className="mt-4 flex items-end justify-between border-t border-dashed border-brand-200 pt-4">
           <span className="text-sm font-medium text-ink-700">{t.details.total}</span>

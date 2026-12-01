@@ -27,10 +27,14 @@ export function StatusActions({
   status,
   total,
   method,
+  groupSize = 0,
 }: {
   orderId: string;
   status: OrderStatus;
+  /** The amount the buyer paid: for a group order, the whole group's total. */
   total: number;
+  /** Accounts in this order's group (0 = not a group): paid / failed moves the whole group. */
+  groupSize?: number;
   /** Where the money should arrive, e.g. "BCA". */
   method: string;
 }) {
@@ -96,6 +100,11 @@ export function StatusActions({
       {to && t.hint[to] ? (
         <p className="rounded-xl bg-brand-50 px-3 py-2.5 text-sm text-ink-700">
           {interpolate(t.hint[to], { total: totalText, method })}
+          {groupSize > 0 && status === "pending" && (to === "paid" || to === "failed") ? (
+            <span className="mt-1 block font-semibold text-ink-900">
+              {interpolate(adminCopy.group.together, { count: groupSize })}
+            </span>
+          ) : null}
         </p>
       ) : null}
 

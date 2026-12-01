@@ -46,6 +46,7 @@ export async function GET(request: Request) {
         created: stamp(order.createdAt),
         status: adminCopy.status[order.status],
         preorder: order.isPreorder ? t.yes : null,
+        group: order.groupId,
         product: order.productName,
         item: order.itemLabel.id,
         method: order.robuxMethod ? t.methods[order.robuxMethod] : null,

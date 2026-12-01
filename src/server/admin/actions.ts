@@ -12,7 +12,7 @@ import { hit, rateLimit } from "@/server/rate-limit";
 import { canTransition } from "@/lib/orders/status";
 import type { OrderStatus } from "@/lib/orders/types";
 import { normalizeOrderId } from "@/lib/orders/order-id";
-import { OrderTransitionError, transitionOrder } from "@/server/orders/service";
+import { OrderTransitionError, transitionGroupSiblings, transitionOrder } from "@/server/orders/service";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { deleteDeliveryProof, saveDeliveryProof } from "@/server/payments/proof-storage";
@@ -76,6 +76,14 @@ export async function setOrderStatusAction(_prev: StatusState, formData: FormDat
       buyerNote: to === "failed" || (to === "completed" && formData.get("buyerNote") === "1"),
       expectedFrom: from,
     });
+    // A group is one payment: confirming or rejecting it moves the group's other unpaid orders too.
+    if (from === "pending" && (to === "paid" || to === "failed")) {
+      await transitionGroupSiblings(orderId, to, {
+        adminId: admin.id,
+        note: to === "failed" ? note : undefined,
+        buyerNote: to === "failed",
+      });
+    }
     // A completed order changes the Robux stock, the success counter and the leaderboard.
     if (to === "completed") {
       updateTag("settings");

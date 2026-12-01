@@ -43,6 +43,28 @@ export interface Order {
   deliveryProofUrls: string[];
   /** Note an admin wrote for the buyer when failing or completing the order (Check Order only). */
   adminNote: string | null;
+  /** Bought together with other Roblox accounts in one checkout (one payment); null otherwise. */
+  group: OrderGroup | null;
+}
+
+/** Several Roblox accounts paid at once. Each account is its own order; the lead carries the payment. */
+export interface OrderGroup {
+  /** The lead order's ID (the one shown after checkout). */
+  id: string;
+  /** Exact amount to pay for the whole group, including fee and unique code. */
+  total: number;
+  /** The unique code inside `total`. */
+  uniqueCode: number;
+  members: OrderGroupMember[];
+}
+
+export interface OrderGroupMember {
+  id: string;
+  account: string;
+  item: LocalizedText;
+  status: OrderStatus;
+  /** This account's own price (part of the group total). */
+  total: number;
 }
 
 /** Mirrors the `payment_status` enum. "submitted" = buyer pressed "Saya sudah bayar". */
@@ -73,6 +95,19 @@ export interface ProductOrderInput {
   acceptedPreorder: boolean;
 }
 
+/** Up to this many Roblox accounts in one Robux checkout (Send Username only). */
+export const MAX_GROUP_ACCOUNTS = 5;
+
+/** One Robux checkout for several accounts (Send Username): the same method, WhatsApp and payment. */
+export interface RobuxGroupOrderInput {
+  method: RobuxMethodId;
+  lines: { account: string; amount: number; confirmedAccount: boolean }[];
+  whatsapp: string;
+  paymentId: string;
+  confirmed2sv: boolean;
+  acceptedPreorder: boolean;
+}
+
 /**
  * - invalid:     the input failed server-side validation (`fields` says where)
  * - rateLimited: too many attempts from this connection — wait a few minutes
@@ -82,7 +117,8 @@ export interface ProductOrderInput {
  * - outdated:    the page is older than the server (opened before an update): reload it
  * - storeClosed: the store closed meanwhile and the buyer has not agreed to a pre-order yet
  */
-export type OrderFailure = "invalid" | "rateLimited" | "unavailable" | "soldOut" | "notEnoughStock" | "storeClosed" | "outdated";
+export type OrderFailure =
+  "invalid" | "rateLimited" | "unavailable" | "soldOut" | "notEnoughStock" | "storeClosed" | "outdated";
 
 export type CreateOrderResult =
   { ok: true; order: Order } | { ok: false; error: OrderFailure; fields?: Partial<Record<string, OrderErrorCode>> };

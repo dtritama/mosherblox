@@ -17,7 +17,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { Field, inputClass, Step, SummaryRow } from "@/components/checkout/form-parts";
@@ -62,6 +62,7 @@ import {
   type RobuxOrderDraft,
 } from "@/lib/validation";
 import { RobuxIcon } from "@/components/ui/robux-icon";
+import { ExtraAccounts, type ExtraAccount, type ExtraAccountErrors } from "@/components/robux/extra-accounts";
 
 const { minAmount, maxAmount, step, presets, defaultAmount } = robuxConfig;
 const methodIcons = { gamepass: Gamepad2, "send-username": Send } satisfies Record<RobuxMethodId, unknown>;
@@ -123,6 +124,14 @@ export function RobuxPanel({ className }: { className?: string }) {
   // Closed = the order is a pre-order the buyer has to agree to.
   const [closedMeanwhile, setClosedMeanwhile] = useState(false);
   const [acceptedPreorder, setAcceptedPreorder] = useState(false);
+  // Send Username: accounts 2…5 in the same checkout (one payment). Account 1 = draft.account / amount.
+  const [extras, setExtrasState] = useState<ExtraAccount[]>([]);
+  // Field errors the server sent back for a group (e.g. "account-2": robloxNotFound); cleared on edit.
+  const [serverFields, setServerFields] = useState<Partial<Record<string, OrderErrorCode>>>({});
+  const setExtras = (next: ExtraAccount[]) => {
+    setExtrasState(next);
+    setServerFields({});
+  };
 
   const update = <K extends keyof RobuxOrderDraft>(key: K, value: RobuxOrderDraft[K]) =>
     setDraft((prev) => ({ ...prev, [key]: value }));
@@ -137,7 +146,14 @@ export function RobuxPanel({ className }: { className?: string }) {
       : undefined;
 
   const amount = draft.amount;
-  const subtotal = priceFor(draft.method, amount, rates);
+  /** Several accounts in one order: only Send Username, and only once one was added. */
+  const isGroup = draft.method === "send-username" && extras.length > 0;
+  const lines = isGroup ? [{ account: draft.account, amount }, ...extras] : [{ account: draft.account, amount }];
+  const totalRobux = lines.reduce((sum, line) => sum + (line.amount ?? 0), 0);
+  const linePrices = lines.map((line) => priceFor(draft.method, line.amount, rates));
+  const subtotal = linePrices.some((price) => price === null)
+    ? null
+    : linePrices.reduce<number>((sum, price) => sum + (price ?? 0), 0);
   const tier = getRobuxTier(draft.method, amount ?? 0, rates);
   const upcomingTier = amount !== null ? getNextRobuxTier(draft.method, amount, rates) : undefined;
   const nextTier = upcomingTier && upcomingTier.minAmount <= orderMax ? upcomingTier : undefined;
@@ -145,15 +161,29 @@ export function RobuxPanel({ className }: { className?: string }) {
   // Picked earlier but too expensive for it now (QRIS limit) = nothing picked.
   const payment = payments.find((item) => item.id === draft.paymentId && acceptsAmount(item, subtotal ?? 0));
   const paymentId = payment?.id ?? "";
-  const errors = useMemo(
-    () => (touched ? validateRobuxOrder({ ...draft, paymentId }) : {}),
-    [touched, draft, paymentId],
-  );
+  const errors = touched ? { ...validateRobuxOrder({ ...draft, paymentId }), ...pick(serverFields, "") } : {};
+  /** Accounts 2…5: the same rules as account 1, no username twice, no more than one account may get. */
+  const validateExtras = (): ExtraAccountErrors[] => {
+    const names = [draft.account.trim().toLowerCase()];
+    return extras.map((extra, index) => {
+      const own = validateRobuxOrder({ ...draft, paymentId, ...extra });
+      const result: ExtraAccountErrors = {
+        account: own.account,
+        amount: own.amount ?? (extra.amount !== null && extra.amount > orderMax ? "amountMax" : undefined),
+        confirmAccount: own.confirmAccount,
+      };
+      const name = extra.account.trim().toLowerCase();
+      if (!result.account && name && names.includes(name)) result.account = "duplicateAccount";
+      names.push(name);
+      return { ...result, ...pick(serverFields, `-${index + 1}`) };
+    });
+  };
+  const extraErrors = touched && isGroup ? validateExtras() : [];
   const total = subtotal !== null ? subtotal + (payment?.fee ?? 0) : null;
   const methodName = t.methods[draft.method].name;
   const preorder = !storeOpen || closedMeanwhile;
-  /** Typed more than the stock: said under the step title at once. */
-  const overStock = robuxStock !== null && !outOfStock && amount !== null && amount > robuxStock;
+  /** Typed more than the stock (all accounts together): said under the step title at once. */
+  const overStock = robuxStock !== null && !outOfStock && amount !== null && totalRobux > robuxStock;
   const n = (value: number) => formatNumber(value, locale);
 
   const setAmountFromInput = (raw: string) => {
@@ -183,12 +213,20 @@ export function RobuxPanel({ className }: { className?: string }) {
       setSubmitError("soldOut");
       return;
     }
-    if (robuxStock !== null && draft.amount !== null && draft.amount > robuxStock) {
+    if (robuxStock !== null && draft.amount !== null && totalRobux > robuxStock) {
       setSubmitError("notEnoughStock");
       return;
     }
     const needsConsent = preorder && !acceptedPreorder;
-    if (Object.keys(result).length > 0 || needsConsent || draft.amount === null || !whatsapp || !payment) {
+    const extrasInvalid = isGroup && validateExtras().some((item) => Object.values(item).some(Boolean));
+    if (
+      Object.keys(result).length > 0 ||
+      extrasInvalid ||
+      needsConsent ||
+      draft.amount === null ||
+      !whatsapp ||
+      !payment
+    ) {
       const firstInvalid = formRef.current?.querySelector<HTMLElement>("[aria-invalid='true']");
       firstInvalid?.focus({ preventScroll: true });
       firstInvalid?.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -197,18 +235,36 @@ export function RobuxPanel({ className }: { className?: string }) {
     setSubmitting(true);
     try {
       // Only the choices are sent: the server validates them again and computes the price itself.
-      const result = await orderService.createRobuxOrder({
-        method: draft.method,
-        amount: draft.amount,
-        account: draft.account,
-        whatsapp,
-        paymentId: payment.id,
-        confirmed2sv: draft.confirmed2sv,
-        confirmedAccount: draft.confirmedAccount,
-        acceptedPreorder: preorder && acceptedPreorder,
-      });
+      const result = isGroup
+        ? await orderService.createRobuxGroupOrder({
+            method: draft.method,
+            lines: [
+              { account: draft.account, amount: draft.amount, confirmedAccount: draft.confirmedAccount },
+              ...extras.map((extra) => ({
+                account: extra.account,
+                amount: extra.amount ?? 0,
+                confirmedAccount: extra.confirmedAccount,
+              })),
+            ],
+            whatsapp,
+            paymentId: payment.id,
+            confirmed2sv: draft.confirmed2sv,
+            acceptedPreorder: preorder && acceptedPreorder,
+          })
+        : await orderService.createRobuxOrder({
+            method: draft.method,
+            amount: draft.amount,
+            account: draft.account,
+            whatsapp,
+            paymentId: payment.id,
+            confirmed2sv: draft.confirmed2sv,
+            confirmedAccount: draft.confirmedAccount,
+            acceptedPreorder: preorder && acceptedPreorder,
+          });
       if (!result.ok) {
         if (result.error === "storeClosed") setClosedMeanwhile(true);
+        // Which account the server refused (e.g. unknown on Roblox, the same username twice).
+        if (result.error === "invalid" && result.fields) setServerFields(result.fields);
         setSubmitError(result.error);
         return;
       }
@@ -224,6 +280,7 @@ export function RobuxPanel({ className }: { className?: string }) {
     setSubmitError(null);
     setTouched(false);
     setAcceptedPreorder(false);
+    setExtras([]);
     setDraft((prev) => ({
       ...initialDraft,
       method: prev.method,
@@ -233,7 +290,7 @@ export function RobuxPanel({ className }: { className?: string }) {
   };
 
   const buyNow = preorder ? dict.preorder.buy : c.buyNow;
-  const buyLabel = amount ? interpolate(preorder ? dict.preorder.buyRobux : t.buy, { amount: n(amount) }) : buyNow;
+  const buyLabel = amount ? interpolate(preorder ? dict.preorder.buyRobux : t.buy, { amount: n(totalRobux) }) : buyNow;
 
   return (
     <section id="robux-panel" aria-labelledby="robux-panel-title" className={cn("relative scroll-mt-20", className)}>
@@ -260,7 +317,13 @@ export function RobuxPanel({ className }: { className?: string }) {
                 exit={{ opacity: 0, y: -12 }}
                 className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_21rem]"
               >
-                <form ref={formRef} id={formId} onSubmit={handleSubmit} noValidate className="grid grid-cols-[minmax(0,1fr)] gap-8 p-5 sm:p-8">
+                <form
+                  ref={formRef}
+                  id={formId}
+                  onSubmit={handleSubmit}
+                  noValidate
+                  className="grid grid-cols-[minmax(0,1fr)] gap-8 p-5 sm:p-8"
+                >
                   {/* First thing in the form, so nobody fills it in for nothing. */}
                   <StoreClosedNotice show={closedMeanwhile} />
                   {/* 1 — Method */}
@@ -459,6 +522,9 @@ export function RobuxPanel({ className }: { className?: string }) {
                     </div>
                     <p id={amountHintId} className="mt-2 text-xs text-ink-500">
                       {interpolate(t.amountHint, { min: n(minAmount), max: n(orderMax) })}
+                      {isGroup ? (
+                        <span className="mt-0.5 block font-medium text-ink-700">{t.extra.firstAmount}</span>
+                      ) : null}
                     </p>
 
                     <fieldset className="mt-4">
@@ -585,6 +651,16 @@ export function RobuxPanel({ className }: { className?: string }) {
                         )}
                       </Field>
                     </div>
+                    {draft.method === "send-username" ? (
+                      <ExtraAccounts
+                        extras={extras}
+                        onChange={setExtras}
+                        errors={extraErrors}
+                        errorText={errorText}
+                        maxAmount={orderMax}
+                        priceOf={(value) => priceFor(draft.method, value, rates)}
+                      />
+                    ) : null}
                   </Step>
 
                   {/* 4 — Payment */}
@@ -615,9 +691,24 @@ export function RobuxPanel({ className }: { className?: string }) {
                     </h3>
                     <dl className="mt-4 grid gap-3 text-sm">
                       <SummaryRow label={t.summary.method} value={methodName} />
-                      <SummaryRow label={t.summary.amount} value={amount ? `${n(amount)} Robux` : "—"} />
-                      <SummaryRow label={t.summary.rate} value={formatIDR(tier.rate)} />
-                      <SummaryRow label={c.summary.username} value={draft.account || "—"} />
+                      {isGroup ? (
+                        <>
+                          {lines.map((line, index) => (
+                            <SummaryRow
+                              key={index}
+                              label={line.account || interpolate(t.extra.title, { n: index + 1 })}
+                              value={line.amount ? `${n(line.amount)} Robux` : "—"}
+                            />
+                          ))}
+                          <SummaryRow label={t.extra.totalRobux} value={`${n(totalRobux)} Robux`} strong />
+                        </>
+                      ) : (
+                        <>
+                          <SummaryRow label={t.summary.amount} value={amount ? `${n(amount)} Robux` : "—"} />
+                          <SummaryRow label={t.summary.rate} value={formatIDR(tier.rate)} />
+                          <SummaryRow label={c.summary.username} value={draft.account || "—"} />
+                        </>
+                      )}
                       <SummaryRow label={t.summary.subtotal} value={subtotal !== null ? formatIDR(subtotal) : "—"} />
                       <SummaryRow
                         label={c.summary.fee}
@@ -652,7 +743,11 @@ export function RobuxPanel({ className }: { className?: string }) {
                   <div className="flex items-center gap-3">
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs text-ink-500">
-                        {amount ? `${n(amount)} Robux · ${methodName}` : methodName}
+                        {amount
+                          ? isGroup
+                            ? `${n(totalRobux)} Robux · ${interpolate(t.extra.accounts, { n: lines.length })}`
+                            : `${n(amount)} Robux · ${methodName}`
+                          : methodName}
                       </p>
                       <Total value={total} />
                     </div>
@@ -703,4 +798,14 @@ function Total({ value }: { value: number | null }) {
       </m.span>
     </span>
   );
+}
+
+/** Server field errors for one account: "" = account 1 (`account`), "-2" = account 3 (`account-2`). */
+function pick(fields: Partial<Record<string, OrderErrorCode>>, suffix: string): ExtraAccountErrors {
+  const result: ExtraAccountErrors = {};
+  for (const key of ["account", "amount", "confirmAccount"] as const) {
+    const code = fields[`${key}${suffix}`];
+    if (code) result[key] = code;
+  }
+  return result;
 }

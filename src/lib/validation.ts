@@ -26,6 +26,7 @@ const ID_MOBILE = /^628\d{7,11}$/;
 const INTERNATIONAL = /^[1-9]\d{7,14}$/;
 
 export type OrderErrorCode =
+  | "duplicateAccount"
   | "invalidEmail"
   | "invalidUsername"
   | "invalidWhatsapp"

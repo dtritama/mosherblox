@@ -5,12 +5,16 @@ import type {
   CreateOrderResult,
   FindOrderResult,
   ProductOrderInput,
+  RobuxGroupOrderInput,
   RobuxOrderInput,
 } from "@/lib/orders/types";
+import { MAX_GROUP_ACCOUNTS } from "@/lib/orders/types";
+import type { OrderErrorCode } from "@/lib/validation";
+import { acceptsAmount } from "@/data/payments";
 import type { RobuxMethodId } from "@/data/robux";
 import { normalizeWhatsapp } from "@/lib/validation";
-import { quoteProductOrder, quoteRobuxOrder, type QuoteResult } from "@/server/orders/quote";
-import { claimPayment, createOrder, findOrder } from "@/server/orders/service";
+import { quoteProductOrder, quoteRobuxOrder, type OrderQuote, type QuoteResult } from "@/server/orders/quote";
+import { claimPayment, createOrder, createOrderGroup, findOrder } from "@/server/orders/service";
 import { deleteProof, saveProof } from "@/server/payments/proof-storage";
 import { rateLimit } from "@/server/rate-limit";
 import { resolveCheckoutPayment } from "@/server/payment-methods";
@@ -113,6 +117,93 @@ export async function createRobuxOrderAction(input: RobuxOrderInput): Promise<Cr
     settings,
     raw.acceptedPreorder === true,
   );
+}
+
+/**
+ * One Robux checkout for several Roblox accounts (Send Username only, up to MAX_GROUP_ACCOUNTS):
+ * every account is priced, limited and looked up on its own, then all orders are created
+ * together with one payment. Field errors for account n (0 = the main one) come back as
+ * `account`, `amount`, `confirmAccount` for the first and `account-n`, `amount-n`,
+ * `confirmAccount-n` for the others.
+ */
+export async function createRobuxGroupOrderAction(input: RobuxGroupOrderInput): Promise<CreateOrderResult> {
+  const raw = (input ?? {}) as Partial<Record<keyof RobuxGroupOrderInput, unknown>>;
+  const lines = Array.isArray(raw.lines) ? raw.lines.slice(0, MAX_GROUP_ACCOUNTS + 1) : [];
+  if (lines.length < 2 || lines.length > MAX_GROUP_ACCOUNTS || raw.method !== "send-username") {
+    return { ok: false, error: "invalid" };
+  }
+  const [settings, payment] = await Promise.all([getFreshSettings(), paymentChoice(raw.paymentId)]);
+  if (payment === "unavailable") return { ok: false, error: "unavailable" };
+  const isPreorder = !settings.storeOpen;
+  if (isPreorder && raw.acceptedPreorder !== true) return { ok: false, error: "storeClosed" };
+
+  const fields: Partial<Record<string, OrderErrorCode>> = {};
+  const suffix = (index: number) => (index === 0 ? "" : `-${index}`);
+  const quotes: OrderQuote[] = [];
+  const seen = new Set<string>();
+  for (const [index, line] of lines.entries()) {
+    const item = (line ?? {}) as Record<string, unknown>;
+    const quote = quoteRobuxOrder(
+      {
+        method: "send-username",
+        amount: typeof item.amount === "number" ? item.amount : Number.NaN,
+        account: str(item.account),
+        whatsapp: str(raw.whatsapp, 32),
+        paymentId: str(raw.paymentId, 40),
+        confirmed2sv: raw.confirmed2sv === true,
+        confirmedAccount: item.confirmedAccount === true,
+        acceptedPreorder: raw.acceptedPreorder === true,
+      },
+      payment,
+      settings.robuxRates,
+    );
+    if (!quote.ok) {
+      for (const [field, code] of Object.entries(quote.fields)) {
+        // Shared fields once; per-account fields with the account's number.
+        const key = ["account", "amount", "confirmAccount"].includes(field) ? `${field}${suffix(index)}` : field;
+        fields[key] ??= code;
+      }
+      continue;
+    }
+    const name = quote.quote.account.toLowerCase();
+    if (seen.has(name)) fields[`account${suffix(index)}`] = "duplicateAccount";
+    seen.add(name);
+    quotes.push(quote.quote);
+  }
+  // One payment: the QRIS limit counts the whole group.
+  const sum = quotes.reduce((total, quote) => total + quote.subtotal, 0);
+  if (payment && !acceptsAmount(payment, sum)) fields.payment = "pickPayment";
+  if (Object.keys(fields).length > 0 || quotes.length !== lines.length) return { ok: false, error: "invalid", fields };
+
+  if (isRobuxMethodSoldOut(settings.soldOut, "send-username")) return { ok: false, error: "soldOut" };
+  const robux = quotes.reduce((total, quote) => total + (quote.robuxAmount ?? 0), 0);
+  if (settings.robuxStock !== null && robux > settings.robuxStock) return { ok: false, error: "notEnoughStock" };
+  if (!(await rateLimit("createOrder"))) return { ok: false, error: "rateLimited" };
+
+  // Every account looked up on Roblox, whatever the browser showed (Roblox down: still allowed).
+  const found = await Promise.all(
+    quotes.map((quote) =>
+      lookupRobloxUser(quote.account.toLowerCase()).catch((error: unknown) => {
+        console.warn("[orders] Roblox lookup failed, continuing:", error instanceof Error ? error.message : error);
+        return undefined;
+      }),
+    ),
+  );
+  for (const [index, user] of found.entries()) {
+    if (user === null) fields[`account${suffix(index)}`] = "robloxNotFound";
+    else if (user)
+      Object.assign(quotes[index], { account: user.name, robloxUserId: user.id, robloxDisplayName: user.displayName });
+  }
+  if (Object.keys(fields).length > 0) return { ok: false, error: "invalid", fields };
+
+  try {
+    const order = await createOrderGroup(quotes, { expiryMinutes: settings.orderExpiryMinutes, isPreorder });
+    if (process.env.DISCORD_NOTIFY_NEW_ORDERS === "1") after(() => notifyTeam({ kind: "newOrder", orderId: order.id }));
+    return { ok: true, order };
+  } catch (error) {
+    console.error("[orders] group create failed", error);
+    return { ok: false, error: "unavailable" };
+  }
 }
 
 export async function createProductOrderAction(input: ProductOrderInput): Promise<CreateOrderResult> {

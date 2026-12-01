@@ -59,7 +59,43 @@ export function toOrder(row: OrderRow, payment?: PaymentRow | null): Order {
     hasReview: false,
     deliveryProofUrls: row.deliveryProofs.map(deliveryProofUrl),
     adminNote: null,
+    group: null,
   };
+}
+
+/** The other orders bought in the same checkout, for an order that belongs to a group. */
+async function withGroup(db: Db | Tx, order: Order, row: OrderRow): Promise<Order> {
+  if (!row.groupId) return order;
+  const members = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.groupId, row.groupId))
+    .orderBy(orders.createdAt, orders.id);
+  const lead = members.find((member) => member.id === row.groupId) ?? row;
+  return {
+    ...order,
+    group: {
+      id: row.groupId,
+      total: row.groupTotal ?? lead.total,
+      uniqueCode: lead.uniqueCode,
+      // Lead first, then the others in the order the buyer added them.
+      members: [lead, ...members.filter((member) => member.id !== lead.id)].map((member) => ({
+        id: member.id,
+        account: member.account,
+        item: member.itemLabel,
+        status: member.status,
+        total: member.total,
+      })),
+    },
+  };
+}
+
+/** IDs of the other orders in this order's group (none for a normal order). */
+async function groupSiblingIds(db: Db | Tx, orderId: string): Promise<string[]> {
+  const [row] = await db.select({ groupId: orders.groupId }).from(orders).where(eq(orders.id, orderId)).limit(1);
+  if (!row?.groupId) return [];
+  const rows = await db.select({ id: orders.id }).from(orders).where(eq(orders.groupId, row.groupId));
+  return rows.map((member) => member.id).filter((id) => id !== orderId);
 }
 
 async function latestPayment(db: Db | Tx, orderId: string) {
@@ -125,6 +161,108 @@ export async function createOrder(
     }
   }
   throw new Error("Could not allocate a unique order total — too many pending orders with the same price.");
+}
+
+/**
+ * Several Roblox accounts in one checkout: one order per account, created together, paid with one
+ * payment. The first order is the lead (its ID is the group ID, shown to the buyer); only it gets
+ * the payment fee and the unique code, so the group total = every subtotal + fee + one code.
+ * Every order still has its own payment row (same provider), kept in step by claimPayment and
+ * the admin's status change. Returns the lead order with the group attached.
+ */
+export async function createOrderGroup(
+  quotes: OrderQuote[],
+  {
+    expiryMinutes = orderConfig.expiryMinutes,
+    isPreorder = false,
+  }: { expiryMinutes?: number; isPreorder?: boolean } = {},
+): Promise<Order> {
+  if (quotes.length < 2) throw new Error("A group needs at least two orders");
+  const db = getDb();
+  const first = quotes[0];
+  const provider = providerFor(first.paymentMethod, first.payTo);
+  const fee = first.fee;
+  const base = quotes.reduce((sum, quote) => sum + quote.subtotal, 0) + fee;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const uniqueCode = randomUniqueCode();
+    const groupTotal = base + uniqueCode;
+    const ids = quotes.map(() => createOrderId());
+    const groupId = ids[0];
+    const expiresAt = new Date(Date.now() + expiryMinutes * 60_000);
+    try {
+      const lead = await db.transaction(async (tx) => {
+        let leadRow: OrderRow | null = null;
+        let leadPayment: PaymentRow | null = null;
+        // payTo lives on the payment row (the provider above), not on the order.
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        for (const [index, { payTo: _payTo, ...quote }] of quotes.entries()) {
+          const isLead = index === 0;
+          const code = isLead ? uniqueCode : 0;
+          const lineFee = isLead ? fee : 0;
+          const total = quote.subtotal + lineFee + code;
+          const [created] = await tx
+            .insert(orders)
+            .values({
+              ...quote,
+              id: ids[index],
+              fee: lineFee,
+              uniqueCode: code,
+              total,
+              groupId,
+              groupTotal,
+              isPreorder,
+              expiresAt,
+            })
+            .returning();
+          const [paymentRow] = await tx
+            .insert(payments)
+            .values(provider.createPayment({ id: ids[index], total, uniqueCode: code }))
+            .returning();
+          await tx.insert(orderEvents).values({
+            orderId: ids[index],
+            toStatus: "pending",
+            actor: "buyer",
+            note: isLead ? `Grup ${quotes.length} akun` : `Bagian dari grup ${groupId}`,
+          });
+          if (isLead) [leadRow, leadPayment] = [created, paymentRow];
+        }
+        if (!leadRow) throw new Error("Group without a lead");
+        return withGroup(tx, toOrder(leadRow, leadPayment), leadRow);
+      });
+      return lead;
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+    }
+  }
+  throw new Error("Could not allocate a unique group total — too many pending orders with the same price.");
+}
+
+/**
+ * After an admin moved a group order out of "pending" (the shared payment was confirmed or
+ * rejected), move the group's other pending orders the same way. Orders already moved on are
+ * left alone. Returns the IDs that changed.
+ */
+export async function transitionGroupSiblings(
+  orderId: string,
+  to: "paid" | "failed",
+  by: { adminId?: string; note?: string; buyerNote?: boolean },
+): Promise<string[]> {
+  const moved: string[] = [];
+  for (const id of await groupSiblingIds(getDb(), orderId)) {
+    try {
+      await transitionOrder(id, to, {
+        actor: "admin",
+        adminId: by.adminId,
+        note: by.note ?? `Ikut pesanan grup ${orderId}`,
+        buyerNote: by.buyerNote,
+        expectedFrom: "pending",
+      });
+      moved.push(id);
+    } catch (error) {
+      if (!(error instanceof OrderTransitionError)) throw error;
+    }
+  }
+  return moved;
 }
 
 /**
@@ -221,7 +359,7 @@ export async function findOrder(rawId: string, whatsapp: string): Promise<Order 
       return findOrder(id, whatsapp);
     }
   }
-  const order = toOrder(row, payment);
+  const order = await withGroup(db, toOrder(row, payment), row);
   if (order.status === "failed" || order.status === "completed")
     order.adminNote = await adminNote(db, row.id, order.status);
   return order;
@@ -291,8 +429,29 @@ export async function claimPayment(
       actor: "buyer",
       note: proofPath ? "Dengan bukti transfer" : "Tanpa bukti transfer",
     });
+    // A group is one payment: the other orders of the group are "submitted" too (same screenshot).
+    for (const siblingId of await groupSiblingIds(tx, id)) {
+      const [sibling] = await tx.select().from(orders).where(eq(orders.id, siblingId)).for("update");
+      const siblingPayment = sibling?.status === "pending" ? await latestPayment(tx, siblingId) : null;
+      if (!siblingPayment || !["pending", "submitted"].includes(siblingPayment.status)) continue;
+      await tx
+        .update(payments)
+        .set({ status: "submitted", ...(proofPath ? { proofPath, proofUploadedAt: now } : {}) })
+        .where(eq(payments.id, siblingPayment.id));
+      await tx.insert(orderEvents).values({
+        orderId: siblingId,
+        fromStatus: "pending",
+        toStatus: "pending",
+        actor: "buyer",
+        note: `Sudah bayar lewat grup ${row.groupId ?? id}`,
+      });
+    }
     // firstClaim: only the first "Saya sudah bayar" pings the team (adding a screenshot later doesn't).
-    return { ok: true, order: toOrder(row, updated), firstClaim: payment.status === "pending" } as const;
+    return {
+      ok: true,
+      order: await withGroup(tx, toOrder(row, updated), row),
+      firstClaim: payment.status === "pending",
+    } as const;
   });
 }
 
@@ -357,6 +516,14 @@ export async function getOrderSummary(orderId: string) {
     hasProof: Boolean(payment?.proofPath),
     paymentStatus: payment?.status ?? null,
     paymentName: payment?.payTo?.name ?? null,
+    /** Group: lead ID, number of accounts and the amount paid for all of them. */
+    group: row.groupId
+      ? {
+          id: row.groupId,
+          size: await getDb().$count(orders, eq(orders.groupId, row.groupId)),
+          total: row.groupTotal ?? row.total,
+        }
+      : null,
   };
 }
 

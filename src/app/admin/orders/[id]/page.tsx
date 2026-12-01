@@ -5,7 +5,13 @@ import { Suspense, type ReactNode } from "react";
 
 import { adminCopy } from "@/app/admin/copy";
 import { AdminShell } from "@/components/admin/admin-shell";
-import { formatAdminDate, formatWhatsapp, PreorderBadge, StatusBadge } from "@/components/admin/status-badge";
+import {
+  formatAdminDate,
+  formatWhatsapp,
+  GroupBadge,
+  PreorderBadge,
+  StatusBadge,
+} from "@/components/admin/status-badge";
 import { StatusActions } from "@/components/admin/status-actions";
 import { DeliveryProof } from "@/components/admin/delivery-proof";
 import { formatIDR, formatNumber, interpolate } from "@/i18n/format";
@@ -175,6 +181,47 @@ async function RobloxAvatar({ id, name, fallback }: { id: number; name: string; 
   );
 }
 
+/** Several accounts bought together: one payment for all, each order sent and finished on its own. */
+function GroupCard({ order, group }: { order: AdminOrderDetail; group: NonNullable<AdminOrderDetail["group"]> }) {
+  const g = adminCopy.group;
+  return (
+    <Card title={interpolate(g.title, { count: group.members.length })} className="border-brand-300 bg-brand-50/60">
+      <p className="text-sm text-ink-700">{interpolate(g.text, { total: formatIDR(group.total) })}</p>
+      <ul className="mt-3 divide-y divide-brand-100 rounded-2xl border border-brand-100 bg-white">
+        {group.members.map((member) => {
+          const current = member.id === order.id;
+          return (
+            <li key={member.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                {current ? (
+                  <span className="font-mono font-bold tracking-wide text-ink-900">{member.id}</span>
+                ) : (
+                  <Link
+                    href={`/admin/orders/${member.id}`}
+                    className="font-mono font-bold tracking-wide text-ink-900 underline decoration-brand-300 decoration-2 underline-offset-4 hover:decoration-brand-500"
+                  >
+                    {member.id}
+                  </Link>
+                )}
+                <span className="ml-2 text-xs text-ink-500">
+                  {[member.id === group.id ? g.lead : null, current ? g.current : null].filter(Boolean).join(" · ")}
+                </span>
+                <p className="truncate text-sm text-ink-700">
+                  {member.account} · {member.item}
+                </p>
+              </div>
+              <StatusBadge status={member.status} />
+              <span className="w-28 text-right text-sm font-semibold text-ink-900 tabular-nums">
+                {formatIDR(member.total)}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 function OrderDetail({ order }: { order: AdminOrderDetail }) {
   const payment = order.payments[0];
   const claimed = order.status === "pending" && payment?.status === "submitted";
@@ -186,6 +233,7 @@ function OrderDetail({ order }: { order: AdminOrderDetail }) {
         <h1 className="font-mono text-2xl font-bold tracking-wider text-ink-900">{order.id}</h1>
         <StatusBadge status={order.status} />
         {order.isPreorder ? <PreorderBadge /> : null}
+        {order.group ? <GroupBadge groupId={order.group.id} /> : null}
         {claimed ? (
           <span className="rounded-full bg-blush-100 px-2.5 py-1 text-xs font-semibold text-blush-800">
             {adminCopy.paymentStatus.submitted}
@@ -200,6 +248,7 @@ function OrderDetail({ order }: { order: AdminOrderDetail }) {
       {/* Action first on phones; on desktop it sits in the right column next to the facts. */}
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="grid gap-4 lg:col-start-1 lg:row-start-1">
+          {order.group ? <GroupCard order={order} group={order.group} /> : null}
           <Card title={t.money}>
             <dl>
               <Row label={t.subtotal}>{formatIDR(order.subtotal)}</Row>
@@ -326,7 +375,14 @@ function OrderDetail({ order }: { order: AdminOrderDetail }) {
         <div className="grid gap-4 max-lg:row-start-1 lg:sticky lg:top-24 lg:col-start-2 lg:row-start-1">
           <Card title={adminCopy.actions.title}>
             {/* key: a new status gets a fresh form (new options, cleared note). */}
-            <StatusActions key={order.status} orderId={order.id} status={order.status} total={order.total} method={order.paymentMethod} />
+            <StatusActions
+              key={order.status}
+              orderId={order.id}
+              status={order.status}
+              total={order.group?.total ?? order.total}
+              method={order.paymentMethod}
+              groupSize={order.group?.members.length ?? 0}
+            />
           </Card>
           <Card title={t.buyer}>
             {order.robloxUserId ? (

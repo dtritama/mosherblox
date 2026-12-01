@@ -76,6 +76,9 @@ export function PaymentStep({ order, onChange }: { order: Order; onChange: (orde
   const claimUntil = new Date(order.claimUntil).getTime();
   const timeFormat = new Intl.DateTimeFormat(intlLocales[locale], { hour: "2-digit", minute: "2-digit" });
   const submitted = order.paymentStatus === "submitted";
+  // Several accounts bought together are paid once: the group's amount and unique code.
+  const amount = order.group?.total ?? order.total;
+  const uniqueCode = order.group?.uniqueCode ?? order.uniqueCode;
   const timeUp = now >= expiresAt;
   const closed = now >= claimUntil && !submitted;
 
@@ -171,13 +174,18 @@ export function PaymentStep({ order, onChange }: { order: Order; onChange: (orde
           <p className="text-xs font-semibold tracking-wider text-ink-500 uppercase">{t.amountLabel}</p>
           <div className="mt-1 flex flex-wrap items-center gap-3">
             <p className="text-3xl font-extrabold tracking-tight text-ink-900 tabular-nums select-all">
-              {formatIDR(order.total)}
+              {formatIDR(amount)}
             </p>
-            <CopyButton value={String(order.total)} label={t.copyAmount} copiedLabel={t.amountCopied} />
+            <CopyButton value={String(amount)} label={t.copyAmount} copiedLabel={t.amountCopied} />
           </div>
           <p className="mt-2 text-sm text-ink-700">
-            {interpolate(payTo ? t.transfer.exactNote : t.exactNote, { code: formatIDR(order.uniqueCode) })}
+            {interpolate(payTo ? t.transfer.exactNote : t.exactNote, { code: formatIDR(uniqueCode) })}
           </p>
+          {order.group ? (
+            <p className="mt-1 text-sm font-medium text-ink-900">
+              {interpolate(dict.checkOrder.group.title, { count: order.group.members.length })}
+            </p>
+          ) : null}
         </div>
 
         {/* Phone: amount first, then the QR. Desktop: QR on the left, amount + steps on the right. */}

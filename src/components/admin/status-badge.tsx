@@ -1,3 +1,5 @@
+import { Users } from "lucide-react";
+
 import { adminCopy } from "@/app/admin/copy";
 import { statusStyles } from "@/components/orders/status-styles";
 import type { OrderStatus } from "@/lib/orders/types";
@@ -25,6 +27,19 @@ export function PreorderBadge() {
   return (
     <span className="rounded-full bg-blush-100 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-blush-800">
       {adminCopy.orders.preorder}
+    </span>
+  );
+}
+
+/** Bought together with other Roblox accounts (one payment). */
+export function GroupBadge({ groupId }: { groupId: string }) {
+  return (
+    <span
+      title={`${adminCopy.group.badgeHint} (${groupId})`}
+      className="inline-flex items-center gap-1 rounded-full bg-sky-100 px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-sky-800 dark:bg-sky-400/15 dark:text-sky-300"
+    >
+      <Users className="size-3.5" aria-hidden="true" />
+      {adminCopy.group.badge}
     </span>
   );
 }

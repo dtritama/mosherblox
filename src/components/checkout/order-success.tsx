@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { PaymentStep } from "@/components/checkout/payment-step";
 import { PreorderNote } from "@/components/checkout/preorder";
+import { GroupMembers } from "@/components/orders/group-members";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localeHref } from "@/i18n/config";
 import { formatIDR, interpolate } from "@/i18n/format";
@@ -111,13 +112,21 @@ export function OrderSuccess({
       </div>
 
       <p className="max-w-md text-ink-500">
-        {interpolate(t.summary, {
-          item: order.item[locale],
-          account: order.account,
-          payment: order.payment,
-          total: formatIDR(order.total),
-        })}
+        {order.group
+          ? interpolate(t.groupSummary, {
+              count: order.group.members.length,
+              payment: order.payment,
+              total: formatIDR(order.group.total),
+            })
+          : interpolate(t.summary, {
+              item: order.item[locale],
+              account: order.account,
+              payment: order.payment,
+              total: formatIDR(order.total),
+            })}
       </p>
+
+      <GroupMembers order={order} className="max-w-md" />
 
       <PreorderNote order={order} className="max-w-md" />
 

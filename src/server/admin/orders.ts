@@ -46,6 +46,8 @@ export interface AdminOrderListItem {
   paymentStatus: PaymentStatus | null;
   hasProof: boolean;
   isPreorder: boolean;
+  /** Bought together with other accounts (one payment): the lead order's ID. */
+  groupId: string | null;
 }
 
 /** Latest payment per order (one row per order). */
@@ -122,6 +124,7 @@ export async function listOrders({ filter, q, page }: { filter: AdminFilter; q: 
     paymentStatus: paymentStatus ?? null,
     hasProof: Boolean(proofPath),
     isPreorder: order.isPreorder,
+    groupId: order.groupId,
   }));
   return { items, total, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
 }
@@ -205,6 +208,12 @@ export interface AdminOrderDetail {
   fee: number;
   uniqueCode: number;
   total: number;
+  /** Several accounts paid at once: the amount the buyer paid for all of them, and every order. */
+  group: {
+    id: string;
+    total: number;
+    members: { id: string; account: string; item: string; status: OrderStatus; total: number }[];
+  } | null;
   payments: {
     id: string;
     provider: string;
@@ -235,7 +244,7 @@ export async function getOrderDetail(id: string): Promise<AdminOrderDetail | nul
   const db = getDb();
   const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
   if (!order) return null;
-  const [paymentRows, eventRows] = await Promise.all([
+  const [paymentRows, eventRows, groupRows] = await Promise.all([
     db
       .select({ payment: payments, confirmedBy: admins.name })
       .from(payments)
@@ -248,7 +257,11 @@ export async function getOrderDetail(id: string): Promise<AdminOrderDetail | nul
       .leftJoin(admins, eq(admins.id, orderEvents.adminId))
       .where(eq(orderEvents.orderId, id))
       .orderBy(desc(orderEvents.id)),
+    order.groupId
+      ? db.select().from(orders).where(eq(orders.groupId, order.groupId)).orderBy(asc(orders.createdAt), asc(orders.id))
+      : Promise.resolve([]),
   ]);
+  const lead = groupRows.find((row) => row.id === order.groupId);
 
   return {
     id: order.id,
@@ -269,11 +282,26 @@ export async function getOrderDetail(id: string): Promise<AdminOrderDetail | nul
     robloxUserId: order.robloxUserId,
     robloxDisplayName: order.robloxDisplayName,
     whatsapp: order.whatsapp,
-    paymentMethod: paymentRows[0]?.payment.payTo?.name ?? getPaymentMethod(order.paymentMethod)?.name ?? order.paymentMethod,
+    paymentMethod:
+      paymentRows[0]?.payment.payTo?.name ?? getPaymentMethod(order.paymentMethod)?.name ?? order.paymentMethod,
     subtotal: order.subtotal,
     fee: order.fee,
     uniqueCode: order.uniqueCode,
     total: order.total,
+    group: order.groupId
+      ? {
+          id: order.groupId,
+          total: order.groupTotal ?? order.total,
+          // Lead first, then the others in the order the buyer added them.
+          members: [...(lead ? [lead] : []), ...groupRows.filter((row) => row.id !== order.groupId)].map((row) => ({
+            id: row.id,
+            account: row.account,
+            item: row.itemLabel.id,
+            status: row.status,
+            total: row.total,
+          })),
+        }
+      : null,
     payments: paymentRows.map(({ payment, confirmedBy }) => ({
       id: payment.id,
       provider: payment.provider,

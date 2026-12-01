@@ -155,6 +155,16 @@ Rules:
   bayar" ping only. **Vouch:** completing an order queues `orderCompleted` → `vouchMessage()` to `DISCORD_VOUCH_WEBHOOK_URL` (public channel: masked name + avatar, item, running number; sent silently; no order ID, price, email). Locally that variable points at the test channel. `DISCORD_WEBHOOK_URL` is a secret (only in `.env.local` / server env). The worker reuses
   `server-only` code, so it runs with Node's `--conditions=react-server` (tsx in dev, esbuild bundle
   in prod; `pg-boss` is in `serverExternalPackages`).
+- **Group orders (several Roblox accounts, one payment)**: Send Username only, up to `MAX_GROUP_ACCOUNTS` (5)
+  — "Tambah akun Roblox lain" in the Robux panel (`components/robux/extra-accounts.tsx`; account 1 = the panel's
+  own username + amount). `createRobuxGroupOrderAction` prices / limits / looks up every account on its own (daily
+  limit per account, no username twice, QRIS limit and stock on the sum) → `createOrderGroup()`: one order per
+  account, `orders.group_id` = the lead's ID, `group_total` on every member; only the lead has the fee and unique
+  code. Unique pending amounts use `coalesce(group_total, total)` counted once (index `orders_pending_pay_unique`).
+  The buyer sees the lead's ID, pays `group.total` (`Order.group`), "Saya sudah bayar" marks every member
+  submitted (one Discord ping); an admin marking one member paid / failed from pending moves the group's other
+  pending orders too (`transitionGroupSiblings`). After that each order is sent and completed on its own.
+  Check Order lists the group (`components/orders/group-members.tsx`); admin shows a "Grup" badge + group card.
 - **Sending Send Username orders** (no bot: Roblox only allows "Send Robux" in its app, so the
   server never sends Robux and stores no Roblox login). On a paid / processing order the admin's
   Robux box has "Kirim di app Roblox" (`lib/roblox-links.ts`, `roblox://navigation/currency_transfer`
@@ -168,10 +178,10 @@ Rules:
   Roblox unreachable → order still allowed. Avatars come from `tr.rbxcdn.com` (in the CSP).
 - **Open / closed = pre-order** (`storeOpen` setting, switch in the admin header; text = `closedMessage`): closed →
   buyers can still order and pay, as a **pre-order** (`orders.is_preorder`): `StoreClosedNotice` (fixed pre-order info
-  + owner's text) on Robux page/home/product dialog, required `PreorderConsent`, "Pre-order" buttons. The server decides
-  from the fresh setting: closed without `acceptedPreorder` → `storeClosed` (a page opened before then shows the consent);
-  open → normal order. Marked on Check Order (`PreorderNote`), Discord, CSV and in admin (badge + "Pre-order" tab =
-  paid/claimed pre-orders not finished). Sold-out and stock rules still apply.
+  - owner's text) on Robux page/home/product dialog, required `PreorderConsent`, "Pre-order" buttons. The server decides
+    from the fresh setting: closed without `acceptedPreorder` → `storeClosed` (a page opened before then shows the consent);
+    open → normal order. Marked on Check Order (`PreorderNote`), Discord, CSV and in admin (badge + "Pre-order" tab =
+    paid/claimed pre-orders not finished). Sold-out and stock rules still apply.
 - **Robux stock** (`robuxStock` setting, admin): shown on the Robux page/home; less than the minimum = every Robux
   method sold out; presets, slider and +/- stop at the stock (`getRobuxOrderMax()`); bigger orders are refused (`notEnoughStock`); completing a Robux order subtracts
   its amount inside `transitionOrder()`. **Public stats / leaderboard / reviews** are cached

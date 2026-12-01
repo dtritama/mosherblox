@@ -7,7 +7,13 @@ import { adminCopy } from "@/app/admin/copy";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ExportOrders } from "@/components/admin/export-orders";
 import { LiveOrders } from "@/components/admin/live-orders";
-import { formatAdminDate, formatWhatsapp, PreorderBadge, StatusBadge } from "@/components/admin/status-badge";
+import {
+  formatAdminDate,
+  formatWhatsapp,
+  GroupBadge,
+  PreorderBadge,
+  StatusBadge,
+} from "@/components/admin/status-badge";
 import { formatIDR, interpolate } from "@/i18n/format";
 import { cn } from "@/lib/utils";
 import {
@@ -256,6 +262,7 @@ function OrderTable({ items }: { items: AdminOrderListItem[] }) {
                 <div className="flex flex-col items-start gap-1">
                   <StatusBadge status={item.status} />
                   {item.isPreorder ? <PreorderBadge /> : null}
+                  {item.groupId ? <GroupBadge groupId={item.groupId} /> : null}
                   <PaymentFlags item={item} />
                 </div>
               </td>
@@ -282,6 +289,7 @@ function OrderCards({ items }: { items: AdminOrderListItem[] }) {
               <span className="flex flex-col items-end gap-1">
                 <StatusBadge status={item.status} />
                 {item.isPreorder ? <PreorderBadge /> : null}
+                {item.groupId ? <GroupBadge groupId={item.groupId} /> : null}
               </span>
             </div>
             <p className="mt-2 text-sm font-medium text-ink-900">{item.item}</p>

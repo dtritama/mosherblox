@@ -209,6 +209,7 @@ const sampleOrder: Order = {
   isPreorder: false,
   deliveryProofUrls: [],
   adminNote: null,
+  group: null,
 };
 
 export function OrderSuccessDemo() {

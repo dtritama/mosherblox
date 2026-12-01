@@ -136,6 +136,14 @@ export const orders = pgTable(
     uniqueCode: integer("unique_code").notNull().default(0),
     total: integer("total").notNull(),
 
+    /**
+     * Several Roblox accounts bought in one checkout ("grup"): every order of the group has the ID
+     * of the first one (the lead, which has its own ID here). One payment covers the group:
+     * `group_total` (the same on every member) = all subtotals + the fee + the lead's unique code;
+     * the other members have unique code 0 and fee 0. Null for a normal order.
+     */
+    groupId: text("group_id"),
+    groupTotal: integer("group_total"),
     /** Made while the store was closed: processed after it opens again (the buyer agreed at checkout). */
     isPreorder: boolean("is_preorder").notNull().default(false),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
@@ -160,10 +168,12 @@ export const orders = pgTable(
     index("orders_status_created_idx").on(t.status, t.createdAt),
     // Leaderboard: completed orders grouped by buyer account.
     index("orders_completed_account_idx").on(t.status, t.kind, t.account),
-    // Two unpaid orders must never share a total, otherwise a QRIS transfer can't be matched.
-    uniqueIndex("orders_pending_total_unique")
-      .on(t.total)
-      .where(sql`${t.status} = 'pending'`),
+    // Two unpaid payments must never share an amount, otherwise a transfer can't be matched: the
+    // order's total, or for a group the group total (counted once, on the lead).
+    uniqueIndex("orders_pending_pay_unique")
+      .on(sql`coalesce(${t.groupTotal}, ${t.total})`)
+      .where(sql`${t.status} = 'pending' AND (${t.groupId} IS NULL OR ${t.groupId} = ${t.id})`),
+    index("orders_group_idx").on(t.groupId),
     check("orders_money_check", sql`${t.subtotal} >= 0 AND ${t.fee} >= 0 AND ${t.uniqueCode} >= 0`),
     check("orders_total_check", sql`${t.total} = ${t.subtotal} + ${t.fee} + ${t.uniqueCode}`),
     check(

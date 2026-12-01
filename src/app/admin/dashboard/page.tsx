@@ -486,12 +486,8 @@ function DashboardSkeleton() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-24 sm:px-6" aria-busy="true">
       <div className="h-8 w-40 animate-pulse rounded-xl bg-brand-100" />
-      <div className="mt-6 grid gap-3 sm:grid-cols-3">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-20 animate-pulse rounded-2xl bg-white" />
-        ))}
-      </div>
-      <div className="mt-12 h-48 animate-pulse rounded-[1.75rem] bg-brand-100" />
+      <div className="mt-6 h-11 w-full max-w-md animate-pulse rounded-2xl bg-white" />
+      <div className="mt-6 h-48 animate-pulse rounded-[1.75rem] bg-brand-100" />
       <div className="mt-4 h-72 animate-pulse rounded-[1.75rem] bg-white" />
     </div>
   );

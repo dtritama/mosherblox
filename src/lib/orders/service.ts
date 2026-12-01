@@ -3,6 +3,7 @@ import { unstable_isUnrecognizedActionError } from "next/navigation";
 import {
   claimPaymentAction,
   createProductOrderAction,
+  createRobuxGroupOrderAction,
   createRobuxOrderAction,
   findOrderAction,
 } from "@/server/orders/actions";
@@ -11,6 +12,7 @@ import type {
   CreateOrderResult,
   FindOrderResult,
   ProductOrderInput,
+  RobuxGroupOrderInput,
   RobuxOrderInput,
 } from "@/lib/orders/types";
 
@@ -21,6 +23,8 @@ import type {
  */
 export interface OrderService {
   createRobuxOrder(input: RobuxOrderInput): Promise<CreateOrderResult>;
+  /** Several Roblox accounts (Send Username), one payment. */
+  createRobuxGroupOrder(input: RobuxGroupOrderInput): Promise<CreateOrderResult>;
   createProductOrder(input: ProductOrderInput): Promise<CreateOrderResult>;
   /** Both the ID and the WhatsApp number must match, so an ID alone can't reveal an order. */
   findOrder(id: string, whatsapp: string): Promise<FindOrderResult>;
@@ -39,6 +43,7 @@ async function safely<T>(call: () => Promise<T>): Promise<T | { ok: false; error
 
 export const orderService: OrderService = {
   createRobuxOrder: (input) => safely(() => createRobuxOrderAction(input)),
+  createRobuxGroupOrder: (input) => safely(() => createRobuxGroupOrderAction(input)),
   createProductOrder: (input) => safely(() => createProductOrderAction(input)),
   findOrder: (id, whatsapp) => safely(() => findOrderAction(id, whatsapp)),
   claimPayment: ({ orderId, whatsapp, proof }) => {

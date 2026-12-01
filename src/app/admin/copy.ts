@@ -177,6 +177,7 @@ export const adminCopy = {
       created: "Dibuat (WIB)",
       status: "Status",
       preorder: "Pre-order",
+      group: "Grup (bayar bareng)",
       product: "Produk",
       item: "Item",
       method: "Metode Robux",
@@ -502,6 +503,15 @@ export const adminCopy = {
       confirmUnchecked: "Saya sudah scan QR ini pakai HP dan namanya benar.",
       alt: "QRIS {name}",
     },
+  },
+  group: {
+    badge: "Grup",
+    badgeHint: "Dibeli bareng akun lain, dibayar sekali",
+    title: "Pesanan grup · {count} akun",
+    text: "Pembeli bayar sekali {total} untuk semua akun ini: cocokkan jumlah itu di mutasi. Tandai satu pesanan sudah dibayar (atau gagal), pesanan lain di grup yang masih menunggu ikut berubah. Setelah itu kirim dan selesaikan tiap akun sendiri-sendiri.",
+    together: "Pesanan grup: semua {count} akun yang masih menunggu ikut ditandai.",
+    lead: "utama",
+    current: "pesanan ini",
   },
   send: {
     /** Order page, next to the Robux amount: opens "Send Robux" for the buyer in the Roblox app. */
