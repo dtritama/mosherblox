@@ -21,14 +21,24 @@ export const adminCopy = {
     },
   },
   theme: { toDark: "Ganti ke mode gelap", toLight: "Ganti ke mode terang" },
-  nav: { orders: "Pesanan", reviews: "Ulasan", content: "Konten", payments: "Pembayaran", settings: "Pengaturan", logout: "Keluar", site: "Lihat toko" },
+  nav: {
+    dashboard: "Dasbor",
+    orders: "Pesanan",
+    reviews: "Ulasan",
+    content: "Konten",
+    payments: "Pembayaran",
+    settings: "Pengaturan",
+    logout: "Keluar",
+    site: "Lihat toko",
+  },
   storeStatus: {
     open: "Toko buka",
     closed: "Toko tutup",
     hintOpen: "Toko menerima pesanan. Klik untuk menutup.",
     hintClosed: "Pesanan baru masuk sebagai pre-order. Klik untuk membuka.",
     closeTitle: "Tutup toko?",
-    closeText: "Pembeli tetap bisa memesan dan membayar, tapi pesanannya jadi pre-order: diberi tahu bahwa baru diproses setelah toko buka lagi. Pesanan yang sudah ada tetap jalan.",
+    closeText:
+      "Pembeli tetap bisa memesan dan membayar, tapi pesanannya jadi pre-order: diberi tahu bahwa baru diproses setelah toko buka lagi. Pesanan yang sudah ada tetap jalan.",
     closeConfirm: "Tutup toko",
     openTitle: "Buka toko?",
     openText: "Pesanan baru kembali normal. Pre-order yang menunggu ada di tab Pre-order.",
@@ -304,7 +314,8 @@ export const adminCopy = {
     note: "Catatan",
     noteHint: "Opsional. Hanya terlihat di admin.",
     /** Filled in when "Tandai selesai" is chosen; the admin can change or empty it. */
-    defaultCompletedNote: "makasih untuk ordernya kak, ditunggu next ordernya yahh, jangan lupa untuk kasih review yaaa >.<",
+    defaultCompletedNote:
+      "makasih untuk ordernya kak, ditunggu next ordernya yahh, jangan lupa untuk kasih review yaaa >.<",
     noteHintCompleted: "Opsional. Pembeli melihat catatan ini di Cek Pesanan. Kosongkan kalau tidak perlu.",
     noteHintFailed: "Wajib. Pembeli melihat catatan ini di Cek Pesanan, jangan tulis hal internal.",
     submit: "Simpan status",
@@ -380,7 +391,8 @@ export const adminCopy = {
     },
     contact: {
       title: "Kontak",
-      description: "Dipakai di FAQ, footer, dan tombol bantuan Cek Pesanan. Kosongkan Discord atau grup untuk menyembunyikannya.",
+      description:
+        "Dipakai di FAQ, footer, dan tombol bantuan Cek Pesanan. Kosongkan Discord atau grup untuk menyembunyikannya.",
       whatsapp: "Nomor WhatsApp CS",
       discord: "Link Discord",
       whatsappGroup: "Link grup WhatsApp",
@@ -388,7 +400,8 @@ export const adminCopy = {
     faq: {
       title: "FAQ",
       name: "Pertanyaan",
-      description: "Pertanyaan yang sering ditanyakan. Kalau limit Robux atau cara bayar berubah, perbarui juga di sini.",
+      description:
+        "Pertanyaan yang sering ditanyakan. Kalau limit Robux atau cara bayar berubah, perbarui juga di sini.",
       question: "Pertanyaan",
       answer: "Jawaban",
       add: "Tambah pertanyaan",
@@ -493,5 +506,50 @@ export const adminCopy = {
   send: {
     /** Order page, next to the Robux amount: opens "Send Robux" for the buyer in the Roblox app. */
     openApp: "Kirim di app Roblox",
+  },
+  dashboard: {
+    title: "Dasbor",
+    description: "Pendapatan dan pesanan toko. Dihitung dari pesanan yang sudah dibayar, waktu WIB.",
+    scopes: { day: "Harian", week: "Mingguan", month: "Bulanan", year: "Tahunan", all: "Semua" },
+    scopeLabel: "Pilih periode",
+    prev: "Periode sebelumnya",
+    next: "Periode berikutnya",
+    backToNow: "Kembali ke sekarang",
+    allTime: "Semua waktu",
+    weekRange: "{from} – {to}",
+    revenue: "Pendapatan",
+    vsPrevious: "vs {label}",
+    vsPreviousSoFar: "vs {label} di jam yang sama",
+    noCompare: "Belum ada data periode sebelumnya",
+    previousLabel: { day: "kemarin", week: "7 hari sebelumnya", month: "bulan lalu", year: "tahun lalu", all: "" },
+    up: "naik",
+    down: "turun",
+    stats: {
+      orders: "Pesanan dibayar",
+      average: "Rata-rata",
+      robux: "Robux terjual",
+      buyers: "Pembeli",
+    },
+    chart: {
+      title: "Pendapatan per {unit}",
+      units: { hour: "jam", day: "hari", month: "bulan", year: "tahun" },
+      empty: "Belum ada pendapatan di periode ini.",
+      orders: "{n} pesanan",
+      table: "Lihat sebagai tabel",
+      time: "Waktu",
+    },
+    items: { title: "Produk terlaris", empty: "Belum ada produk terjual." },
+    payments: { title: "Metode pembayaran", empty: "Belum ada pembayaran." },
+    statuses: {
+      title: "Status pesanan masuk",
+      hint: "Semua pesanan yang dibuat di periode ini, termasuk yang belum atau tidak dibayar.",
+      created: "pesanan dibuat",
+      paidRate: "dibayar",
+      paidRateHint: "Dari pesanan yang tidak lagi menunggu pembayaran",
+      paidRateNote:
+        "Persen dibayar dihitung dari pesanan yang tidak lagi menunggu pembayaran (selesai, diproses, dibayar, kedaluwarsa, gagal).",
+    },
+    share: "{n}%",
+    ordersCount: "{n} pesanan",
   },
 } as const;

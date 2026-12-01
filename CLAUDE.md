@@ -141,6 +141,11 @@ Rules:
   `/admin/orders-version` (newest `order_events` row) every 5 s while visible and refreshes on change,
   so every order change must write an order event. **CSV export** ("Export CSV" → `/admin/orders-export`, any admin): columns in
   `copy.ts` `export.columns`, dates in WIB, `lib/csv.ts` (BOM, `;` by default for Indonesian Excel, formula-safe cells). Copy lives in `app/admin/copy.ts`.
+- **Dashboard** (`/admin/dashboard`, any admin, "Dasbor" in the admin nav): revenue ("pendapatan") = `total` of
+  paid / processing / completed orders, dated by `paid_at` (fallback `created_at`) in WIB. Periods Harian / Mingguan
+  (7 days) / Bulanan / Tahunan / Semua with ‹ › to browse (`?p=&d=`, pure logic in `lib/dashboard-period.ts`); a
+  running period is compared with the same stretch of the previous one. Queries in `server/admin/dashboard.ts`
+  (fresh, not cached); chart = `components/admin/revenue-chart.tsx` (server-rendered, CSS tooltip + table).
 - **Background jobs** (pg-boss in the `pgboss` schema of the same Postgres): the worker
   (`src/worker/index.mts`) runs `orders.expire` every minute (`expireOverdueOrders()`; never expires
   an order whose buyer pressed "Saya sudah bayar") and `notify.discord` (retries with backoff).

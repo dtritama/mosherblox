@@ -25,7 +25,7 @@ export function AdminShell({
   children,
 }: {
   admin: AdminUser;
-  current: "orders" | "reviews" | "content" | "payments" | "settings";
+  current: "dashboard" | "orders" | "reviews" | "content" | "payments" | "settings";
   children: ReactNode;
 }) {
   return (
@@ -41,9 +41,13 @@ export function AdminShell({
               Admin
             </span>
           </Link>
-          <nav aria-label="Admin" className="order-last -mx-2 no-scrollbar flex w-full min-w-0 gap-0.5 overflow-x-auto pb-1 lg:order-none lg:mx-0 lg:ml-2 lg:w-auto lg:gap-1 lg:pb-0">
+          <nav
+            aria-label="Admin"
+            className="order-last -mx-2 no-scrollbar flex w-full min-w-0 gap-0.5 overflow-x-auto pb-1 lg:order-none lg:mx-0 lg:ml-2 lg:w-auto lg:gap-1 lg:pb-0"
+          >
             {(
               [
+                ["dashboard", "/admin/dashboard", t.dashboard],
                 ["orders", "/admin", t.orders],
                 ["reviews", "/admin/reviews", t.reviews],
                 ["content", "/admin/content", t.content],
@@ -73,12 +77,12 @@ export function AdminShell({
               href="/id"
               target="_blank"
               rel="noopener"
-              className="hidden h-11 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-500 hover:bg-brand-50 hover:text-ink-900 md:inline-flex"
+              className="hidden h-11 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-500 hover:bg-brand-50 hover:text-ink-900 md:inline-flex lg:hidden xl:inline-flex"
             >
               {t.site}
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </a>
-            <span className="hidden max-w-40 truncate px-2 text-sm text-ink-500 sm:inline" title={admin.email}>
+            <span className="hidden max-w-40 truncate px-2 text-sm text-ink-500 sm:inline lg:hidden 2xl:inline" title={admin.email}>
               {admin.name}
             </span>
             <form action={logoutAction}>
