@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, RotateCcw, TrendingDown, TrendingUp } from "lucide-react";
+import { CalendarRange, ChevronLeft, ChevronRight, RotateCcw, TrendingDown, TrendingUp } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
@@ -50,7 +50,11 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin/das
   const scopeParam = one(params.p);
   const scope = isDashboardScope(scopeParam) ? scopeParam : DEFAULT_SCOPE;
   const now = new Date();
-  const period = dashboardPeriod(scope, one(params.d).slice(0, 10), now);
+  // The range form sends from / to (native date pickers); arrows and links send d = from_to.
+  const from = one(params.from).slice(0, 10);
+  const to = one(params.to).slice(0, 10);
+  const raw = scope === "range" && (from || to) ? `${from}_${to}` : one(params.d).slice(0, 21);
+  const period = dashboardPeriod(scope, raw, now);
 
   const data = await getDashboard(period, now);
 
@@ -73,6 +77,7 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin/das
       </div>
 
       <PeriodNav period={period} />
+      {scope === "range" ? <RangeForm period={period} today={todayKey(now)} /> : null}
 
       {/* Headline: revenue in the picked period, with the main counts next to it. */}
       <section
@@ -124,9 +129,9 @@ async function Dashboard({ searchParams }: { searchParams: PageProps<"/admin/das
 function ScopeTabs({ current }: { current: DashboardScope }) {
   return (
     <nav aria-label={t.scopeLabel} className="w-full sm:w-auto">
-      <ul className="flex gap-0.5 rounded-2xl border border-brand-100 bg-white p-1 sm:gap-1">
+      <ul className="grid grid-cols-3 gap-0.5 rounded-2xl border border-brand-100 bg-white p-1 sm:flex sm:gap-1">
         {DASHBOARD_SCOPES.map((scope) => (
-          <li key={scope} className="flex-1 sm:flex-none">
+          <li key={scope} className="sm:flex-none">
             <Link
               href={hrefFor(scope)}
               aria-current={scope === current ? "page" : undefined}
@@ -195,6 +200,36 @@ function PeriodNav({ period }: { period: DashboardPeriod }) {
   );
 }
 
+/** Own dates: two native date pickers in a plain GET form (works without JavaScript). */
+function RangeForm({ period, today }: { period: DashboardPeriod; today: string }) {
+  const [from, to] = period.key.split("_");
+  const input =
+    "h-11 w-full min-w-0 rounded-xl border-2 border-brand-100 bg-white px-3 text-sm text-ink-900 outline-none [color-scheme:light] hover:border-brand-300 focus:border-brand-500 dark:[color-scheme:dark]";
+  return (
+    <form
+      action="/admin/dashboard"
+      className="mt-3 grid grid-cols-2 items-end gap-2 rounded-2xl border border-brand-100 bg-white p-3 sm:flex sm:w-max"
+    >
+      <input type="hidden" name="p" value="range" />
+      <label className="grid min-w-0 gap-1 text-xs font-semibold text-ink-500">
+        {t.range.from}
+        <input type="date" name="from" required defaultValue={from} max={today} className={input} />
+      </label>
+      <label className="grid min-w-0 gap-1 text-xs font-semibold text-ink-500">
+        {t.range.to}
+        <input type="date" name="to" required defaultValue={to} max={today} className={input} />
+      </label>
+      <button
+        type="submit"
+        className="col-span-2 inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-brand-400 px-5 text-sm font-semibold text-coal transition-colors hover:bg-brand-300 active:scale-[0.97]"
+      >
+        <CalendarRange className="size-4" aria-hidden="true" />
+        {t.range.apply}
+      </button>
+    </form>
+  );
+}
+
 // --- Labels ----------------------------------------------------------------------------------
 
 /** Formatters read calendar values from Date.UTC(…) dates, so the time zone is UTC on purpose. */
@@ -206,6 +241,9 @@ const weekday = fmt({ weekday: "short" });
 const monthYear = fmt({ month: "long", year: "numeric" });
 const shortMonth = fmt({ month: "short" });
 const shortMonthYear = fmt({ month: "short", year: "2-digit" });
+
+/** Today's date (YYYY-MM-DD) in WIB, the latest day the pickers allow. */
+const todayKey = (now: Date) => new Date(now.getTime() + 7 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 const utc = (key: string) => {
   const [y, m = 1, d = 1] = key.split("-").map(Number);
@@ -222,6 +260,15 @@ function periodTitle(period: DashboardPeriod) {
       return monthYear.format(utc(period.key));
     case "day":
       return fullDay.format(utc(period.key));
+    case "range": {
+      const [a, b] = period.key.split("_").map(utc);
+      if (a.getTime() === b.getTime()) return mediumDay.format(a);
+      const sameYear = a.getUTCFullYear() === b.getUTCFullYear();
+      return interpolate(t.weekRange, {
+        from: sameYear ? shortDay.format(a) : `${shortDay.format(a)} ${a.getUTCFullYear()}`,
+        to: `${shortDay.format(b)} ${b.getUTCFullYear()}`,
+      });
+    }
     case "week": {
       const end = utc(period.key);
       const start = new Date(end.getTime() - 6 * 24 * 60 * 60 * 1000);
@@ -240,14 +287,19 @@ function bucketLabels(key: string, unit: BucketUnit, scope: DashboardScope): { s
     case "day": {
       const date = utc(key);
       return {
-        short: scope === "week" ? `${weekday.format(date)} ${date.getUTCDate()}` : String(date.getUTCDate()),
+        short:
+          scope === "week"
+            ? `${weekday.format(date)} ${date.getUTCDate()}`
+            : scope === "range"
+              ? shortDay.format(date)
+              : String(date.getUTCDate()),
         long: mediumDay.format(date),
       };
     }
     case "month": {
       const date = utc(key);
       return {
-        short: scope === "all" ? shortMonthYear.format(date) : shortMonth.format(date),
+        short: scope === "all" || scope === "range" ? shortMonthYear.format(date) : shortMonth.format(date),
         long: monthYear.format(date),
       };
     }

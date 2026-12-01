@@ -510,7 +510,15 @@ export const adminCopy = {
   dashboard: {
     title: "Dasbor",
     description: "Pendapatan dan pesanan toko. Dihitung dari pesanan yang sudah dibayar, waktu WIB.",
-    scopes: { day: "Harian", week: "Mingguan", month: "Bulanan", year: "Tahunan", all: "Semua" },
+    scopes: {
+      day: "Harian",
+      week: "Mingguan",
+      month: "Bulanan",
+      year: "Tahunan",
+      all: "Semua",
+      range: "Pilih tanggal",
+    },
+    range: { from: "Dari", to: "Sampai", apply: "Tampilkan" },
     scopeLabel: "Pilih periode",
     prev: "Periode sebelumnya",
     next: "Periode berikutnya",
@@ -521,7 +529,14 @@ export const adminCopy = {
     vsPrevious: "vs {label}",
     vsPreviousSoFar: "vs {label} di jam yang sama",
     noCompare: "Belum ada data periode sebelumnya",
-    previousLabel: { day: "kemarin", week: "7 hari sebelumnya", month: "bulan lalu", year: "tahun lalu", all: "" },
+    previousLabel: {
+      day: "kemarin",
+      week: "7 hari sebelumnya",
+      month: "bulan lalu",
+      year: "tahun lalu",
+      all: "",
+      range: "periode sebelumnya",
+    },
     up: "naik",
     down: "turun",
     stats: {

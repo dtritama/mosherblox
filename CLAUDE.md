@@ -143,7 +143,7 @@ Rules:
   `copy.ts` `export.columns`, dates in WIB, `lib/csv.ts` (BOM, `;` by default for Indonesian Excel, formula-safe cells). Copy lives in `app/admin/copy.ts`.
 - **Dashboard** (`/admin/dashboard`, any admin, "Dasbor" in the admin nav): revenue ("pendapatan") = `total` of
   paid / processing / completed orders, dated by `paid_at` (fallback `created_at`) in WIB. Periods Harian / Mingguan
-  (7 days) / Bulanan / Tahunan / Semua with ‹ › to browse (`?p=&d=`, pure logic in `lib/dashboard-period.ts`); a
+  (7 days) / Bulanan / Tahunan / Semua / Pilih tanggal (own range, native date pickers) with ‹ › to browse (`?p=&d=`, pure logic in `lib/dashboard-period.ts`); a
   running period is compared with the same stretch of the previous one. Queries in `server/admin/dashboard.ts`
   (fresh, not cached); chart = `components/admin/revenue-chart.tsx` (server-rendered, CSS tooltip + table).
 - **Background jobs** (pg-boss in the `pgboss` schema of the same Postgres): the worker

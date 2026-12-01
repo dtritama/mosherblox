@@ -28,7 +28,8 @@ function niceMax(value: number) {
 function labelEvery(count: number) {
   if (count <= 12) return 1;
   if (count <= 24) return 3;
-  return 5;
+  if (count <= 31) return 5;
+  return 10;
 }
 
 /**
