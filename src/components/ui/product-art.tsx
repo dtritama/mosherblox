@@ -1,5 +1,6 @@
 import { Apple, Crown, Egg, Gem, Gift, House, Sparkles, Sprout, Sword, Target, type LucideProps } from "lucide-react";
 
+import { RobloxPlusIcon } from "@/components/ui/roblox-plus-icon";
 import { RobuxIcon } from "@/components/ui/robux-icon";
 import type { ComponentType } from "react";
 
@@ -9,6 +10,7 @@ import type { ProductIcon as ProductIconName } from "@/types";
 const ICONS: Record<ProductIconName, ComponentType<LucideProps>> = {
   coins: RobuxIcon,
   crown: Crown,
+  "roblox-plus": RobloxPlusIcon,
   gift: Gift,
   apple: Apple,
   sprout: Sprout,

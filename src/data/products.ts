@@ -34,7 +34,7 @@ export const products: readonly Product[] = [
     name: "Roblox Plus",
     subtitle: t("Robux bulanan + fitur Plus", "Monthly Robux + Plus perks"),
     category: "premium",
-    icon: "crown",
+    icon: "roblox-plus",
     accent: ["#d9f6a6", "#86c92b"],
     tag: "Best value",
     delivery: "login",

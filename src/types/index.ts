@@ -4,7 +4,7 @@ import type { LocalizedText } from "@/i18n/config";
 export type ProductCategory = "premium" | "giftcard" | "items" | "gamepass";
 
 export type ProductIcon =
-  "coins" | "crown" | "gift" | "apple" | "sprout" | "egg" | "gem" | "sparkles" | "sword" | "house" | "target";
+  "coins" | "crown" | "roblox-plus" | "gift" | "apple" | "sprout" | "egg" | "gem" | "sparkles" | "sword" | "house" | "target";
 
 export type ProductTag = "Hot" | "New" | "Promo" | "Best value";
 

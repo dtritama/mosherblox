@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, m } from "motion/react";
-import { Crown, Eye, EyeOff, ImagePlus, KeyRound, Lock, ShieldCheck, Trash2, UserCheck, Zap } from "lucide-react";
+import { Eye, EyeOff, ImagePlus, KeyRound, Lock, ShieldCheck, Trash2, UserCheck, Zap } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
@@ -22,6 +22,7 @@ import { StoreClosedNotice } from "@/components/ui/store-closed-notice";
 import { orderConfig } from "@/data/orders";
 import { acceptsAmount, defaultPaymentId } from "@/data/payments";
 import { PLUS_SLUG } from "@/data/products";
+import { RobloxPlusIcon } from "@/components/ui/roblox-plus-icon";
 import { formatIDR, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
 import { getProductBySlug } from "@/lib/catalog";
@@ -264,7 +265,7 @@ export function PlusPanel({ className }: { className?: string }) {
                                 selected ? "bg-brand-400 text-coal" : "bg-brand-100 text-brand-700",
                               )}
                             >
-                              <Crown className="size-5" aria-hidden="true" />
+                              <RobloxPlusIcon className="size-5" aria-hidden="true" />
                             </span>
                             <span className="min-w-0">
                               <span className="block font-semibold text-ink-900">{item.label[locale]}</span>
