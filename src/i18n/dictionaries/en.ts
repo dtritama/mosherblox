@@ -198,7 +198,7 @@ export const en: Dictionary = {
     titleStart: "Subscribe to",
     titleHighlight: "Roblox Plus",
     description:
-      "Formerly Roblox Premium. Pick a plan, enter your account login, pay, and our team turns the subscription on for you.",
+      "Pick a plan, enter your account login, pay, and our team turns the subscription on for you.",
     steps: { package: "Choose a plan", account: "Roblox login", payment: "Payment method" },
     packagesLabel: "Roblox Plus plans",
     why: {

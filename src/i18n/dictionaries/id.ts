@@ -202,7 +202,7 @@ export const id = {
     titleStart: "Langganan",
     titleHighlight: "Roblox Plus",
     description:
-      "Dulu namanya Roblox Premium. Pilih paket, isi data login akun kamu, bayar, dan tim kami yang mengaktifkan langganannya.",
+      "Pilih paket, isi data login akun kamu, bayar, dan tim kami yang mengaktifkan langganannya.",
     steps: { package: "Pilih paket", account: "Data login Roblox", payment: "Metode pembayaran" },
     packagesLabel: "Paket Roblox Plus",
     why: {
