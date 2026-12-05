@@ -35,8 +35,8 @@ interface Flake {
 const SPRITE = 96;
 const CRYSTALS = 3;
 
-/** Flakes per screen: fewer on phones, never so many that it covers the shop. */
-const flakesFor = (width: number, height: number) => Math.round(Math.min(70, Math.max(22, (width * height) / 20000)));
+/** Flakes per screen: fewer on phones (~14), never so many that it covers the shop (desktop ~54). */
+const flakesFor = (width: number, height: number) => Math.round(Math.min(56, Math.max(12, (width * height) / 24000)));
 
 /** A six-armed snowflake; `variant` changes the branches so not every flake looks the same. */
 function drawCrystal(ctx: CanvasRenderingContext2D, color: string, variant: number) {
