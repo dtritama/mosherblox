@@ -11,6 +11,7 @@ import type { OrderQuote } from "@/server/orders/quote";
 import { providerFor } from "@/server/payments/provider";
 import { deliveryProofUrl } from "@/server/payments/proof-storage";
 import { SETTING_KEYS } from "@/lib/settings";
+import { wipeOrderLogin } from "@/server/orders/login-vault";
 
 /**
  * Order domain: create, look up and move orders through the status machine, and record the
@@ -125,7 +126,13 @@ export async function createOrder(
   {
     expiryMinutes = orderConfig.expiryMinutes,
     isPreorder = false,
-  }: { expiryMinutes?: number; isPreorder?: boolean } = {},
+    login,
+  }: {
+    expiryMinutes?: number;
+    isPreorder?: boolean;
+    /** Roblox Plus: the encrypted login row for the new order ID (stored in the same transaction). */
+    login?: (orderId: string) => typeof schema.orderLogins.$inferInsert;
+  } = {},
 ): Promise<Order> {
   const db = getDb();
   const provider = providerFor(quote.paymentMethod, payTo);
@@ -153,6 +160,7 @@ export async function createOrder(
           .values(provider.createPayment({ id, total, uniqueCode }))
           .returning();
         await tx.insert(orderEvents).values({ orderId: id, toStatus: "pending", actor: "buyer" });
+        if (login) await tx.insert(schema.orderLogins).values(login(id));
         return [created, paymentRow] as const;
       });
       return toOrder(row, payment);
@@ -322,6 +330,10 @@ export async function transitionOrder(
     });
     return [updated, await latestPayment(tx, orderId)] as const;
   });
+  // A finished order no longer needs the buyer's Roblox login (Roblox Plus): forget it at once.
+  if (to === "completed" || to === "failed" || to === "expired") {
+    await wipeOrderLogin(orderId).catch((error: unknown) => console.error("[orders] login wipe failed", orderId, error));
+  }
   return toOrder(row, payment);
 }
 

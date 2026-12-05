@@ -80,7 +80,7 @@ Dockerfile, deploy/    production (VPS): compose, Caddy, deploy + backup scripts
 Rules:
 
 - **Content = data files.** Prices, products, banners, payment methods, Robux tiers/limits are edited
-  in `src/data/*`, never hard-coded in components. **Exception — admin settings**
+  in `src/data/*`, never hard-coded in components. **Exceptions — gamepass catalog (below) and admin settings**
   (`/admin/settings`, owner only) can override Robux tiers, the QRIS (image/merchant/NMID), the
   payment window and **stock** (sold-out Robux methods / products): `lib/settings.ts` (types, defaults = `src/data/*`, validation),
   `server/settings.ts` (`getSiteSettings()` = `"use cache"` + tag `settings` for pages,
@@ -89,6 +89,15 @@ Rules:
   `useStoreSettings()`; pricing functions take `rates` as an optional last argument. Saves call
   `updateTag("settings")`. Uploaded QRIS images live in `UPLOAD_DIR/qris`, served by
   `app/payments/qris/[file]` (immutable cache). The QR is rendered `unoptimized` (exact pixels).
+- **Gamepass catalog** (`/admin/gamepasses`, owner edits, staff view): games (name, slug, id/en description,
+  icon, two colours, tag) and their passes (name, Robux, price, original price, popular). Defaults =
+  `src/data/gamepasses.ts`; once saved, the whole list is one JSON row in `settings` (`catalog.gamepasses`).
+  Shared validation `lib/gamepass-catalog.ts` (`parseGamepassCatalog`, also re-run on read), `server/gamepasses.ts`
+  (`getGamepassCatalog()` cached, tag `gamepasses`; `getFreshGamepassCatalog()` for pricing / stock),
+  `server/admin/gamepass-actions.ts` (refuses a save if someone else saved in between). Client components read
+  `useStoreSettings().gamepassGames`; `lib/catalog.ts` lookups take the list as an argument. Pass ids are kept
+  (stock switches point at them); a saved game's slug can't change. `proxy.ts` checks game slugs against the DB
+  (30 s cache) so new games don't 404. Stock ("Stok habis") stays in /admin/settings.
 - **Home content** (`/admin/content`, owner only): banners, contact links, FAQ and section texts, each
   in id + en (empty en → id for FAQ/banner alt, built-in text for section texts). `lib/site-content.ts`
   (types, `TEXT_GROUPS` = the editable dictionary paths, shared validation), `server/site-content.ts`
@@ -165,6 +174,16 @@ Rules:
   submitted (one Discord ping); an admin marking one member paid / failed from pending moves the group's other
   pending orders too (`transitionGroupSiblings`). After that each order is sent and completed on its own.
   Check Order lists the group (`components/orders/group-members.tsx`); admin shows a "Grup" badge + group card.
+- **Roblox Plus** (formerly Roblox Premium; product `roblox-plus`, `delivery: "login"`, "Roblox Plus" in the navbar):
+  own page `/roblox-plus` (`components/plus/plus-panel.tsx`, built like the Robux panel): plan → username + Roblox
+  check, WhatsApp, **password** and **5 backup codes or a photo of them** → payment. Shop cards / flash deals for it
+  open that page (`TopUpProvider`), never the dialog; `createProductOrderAction` refuses it. `createPlusOrderAction`
+  (FormData) encrypts the login with AES-256-GCM (`server/orders/login-vault.ts`, key `LOGIN_DATA_KEY`, made once by
+  the deploy; no key → Plus orders refused) into `order_logins` + an encrypted photo in `UPLOAD_DIR/logins`, in the
+  same transaction as the order. Admins see it on the order page only while paid / processing (`PlusLogin`, photo via
+  `/admin/order-logins/[id]`, no-store); `transitionOrder()` wipes it on completed / failed / expired, the worker
+  purges leftovers. Never put it in Discord, CSV, Check Order or logs. The FAQ answer about passwords says only Plus
+  asks for it.
 - **Sending Send Username orders** (no bot: Roblox only allows "Send Robux" in its app, so the
   server never sends Robux and stores no Roblox login). On a paid / processing order the admin's
   Robux box has "Kirim di app Roblox" (`lib/roblox-links.ts`, `roblox://navigation/currency_transfer`

@@ -3,9 +3,9 @@ import type { Dictionary } from "./id";
 /** English — must match the shape of the Indonesian dictionary (TypeScript enforces it). */
 export const en: Dictionary = {
   meta: {
-    title: "MOSHERBLOX — Roblox Robux, Premium & Items Store",
+    title: "MOSHERBLOX — Roblox Robux, Roblox Plus & Items Store",
     description:
-      "MOSHERBLOX is a Roblox-only store: cheap Robux sent straight to your username (USN), Roblox Premium, gift cards and in-game items for Blox Fruits, Grow a Garden, Adopt Me! and more.",
+      "MOSHERBLOX is a Roblox-only store: cheap Robux sent straight to your username (USN), Roblox Plus, gift cards and in-game items for Blox Fruits, Grow a Garden, Adopt Me! and more.",
     ogTitle: "MOSHERBLOX — Your Roblox top-up spot.",
     keywords: [
       "buy robux",
@@ -13,6 +13,7 @@ export const en: Dictionary = {
       "robux via username",
       "robux via gamepass",
       "roblox top up",
+      "roblox plus",
       "roblox premium",
       "roblox gift card",
       "blox fruits",
@@ -57,6 +58,7 @@ export const en: Dictionary = {
     buyRobux: "Buy Robux",
     items: {
       robux: "Robux",
+      plus: "Roblox Plus",
       gamepass: "Gamepass",
       shop: "Shop",
       deals: "Deals",
@@ -70,7 +72,7 @@ export const en: Dictionary = {
     headline: ["Power", "up", "your", "Roblox", "with"],
     highlight: "MOSHERBLOX",
     description:
-      "Cheap Robux sent straight to your username (USN), also via Gamepass, plus Roblox Premium, gift cards and rare items for Blox Fruits, Grow a Garden, Adopt Me! and more.",
+      "Cheap Robux sent straight to your username (USN), also via Gamepass, plus Roblox Plus, gift cards and rare items for Blox Fruits, Grow a Garden, Adopt Me! and more.",
     buyRobux: "Buy Robux",
     browseItems: "Browse items",
     card: {
@@ -188,13 +190,52 @@ export const en: Dictionary = {
     buy: "Buy {amount} Robux",
     newOrder: "Start a new order",
   },
+  plus: {
+    metaTitle: "Buy Roblox Plus",
+    metaDescription:
+      "Get Roblox Plus (formerly Roblox Premium) for less. Pick a plan, enter your account details, pay, and we turn it on for you.",
+    eyebrow: "Roblox Plus",
+    titleStart: "Subscribe to",
+    titleHighlight: "Roblox Plus",
+    description:
+      "Formerly Roblox Premium. Pick a plan, enter your account login, pay, and our team turns the subscription on for you.",
+    steps: { package: "Choose a plan", account: "Roblox login", payment: "Payment method" },
+    packagesLabel: "Roblox Plus plans",
+    why: {
+      title: "Why do you need my password and backup codes?",
+      body: "Roblox Plus can only be turned on from inside your account, so our team logs in briefly. Backup codes get us past 2-Step Verification, so you don't have to stand by to send a code.",
+      encrypted: "Your login is encrypted and only the admin handling your order can open it.",
+      deleted: "Deleted automatically as soon as the order is done or cancelled.",
+      after: "Once it's done, change your password and make new backup codes to keep your account safe.",
+    },
+    password: {
+      label: "Roblox password",
+      placeholder: "Your Roblox account password",
+      show: "Show password",
+      hide: "Hide password",
+    },
+    backup: {
+      label: "Backup codes",
+      hint: "Find them in Roblox: Settings → Security → 2-Step Verification → Backup Codes.",
+      code: "Backup code {n}",
+      or: "or",
+      upload: "Upload a photo of your backup codes",
+      uploadHint: "A screenshot or photo of your backup code list. JPG, PNG or WebP, max 4 MB.",
+      remove: "Remove photo",
+      imageUsed: "We'll use this photo, so you can leave the code boxes empty.",
+      previewAlt: "The backup code photo you picked",
+    },
+    summary: { package: "Plan" },
+    buy: "Buy Roblox Plus",
+    newOrder: "Start a new order",
+  },
   shop: {
     eyebrow: "Roblox shop",
-    titleStart: "Premium, gift cards &",
+    titleStart: "Roblox Plus, gift cards &",
     titleHighlight: "rare in-game items",
     description: "Permanent fruits, legendary pets, Diamonds and more — delivered to your Roblox username.",
     filterLabel: "Filter by category",
-    categories: { all: "All", items: "Game Items", premium: "Premium", giftcard: "Gift Cards" },
+    categories: { all: "All", items: "Game Items", premium: "Roblox Plus", giftcard: "Gift Cards" },
     searchLabel: "Search items",
     searchPlaceholder: "Search game or item…",
     clearSearch: "Clear search",
@@ -208,7 +249,7 @@ export const en: Dictionary = {
     eyebrow: "Flash deals",
     titleStart: "Today's deals,",
     titleHighlight: "gone at midnight",
-    description: "Limited-time prices on Robux, Premium and popular items. Grab them before the timer hits zero.",
+    description: "Limited-time prices on Robux, Roblox Plus and popular items. Grab them before the timer hits zero.",
     timerLabel: "Flash deals end at midnight",
     units: { hours: "Hours", minutes: "Minutes", seconds: "Seconds" },
   },
@@ -235,7 +276,7 @@ export const en: Dictionary = {
     titleStart: "Four steps.",
     titleHighlight: "Zero hassle.",
     steps: [
-      { title: "Choose", description: "Pick a Robux amount, Premium, a gift card or an item." },
+      { title: "Choose", description: "Pick a Robux amount, Roblox Plus, a gift card or an item." },
       { title: "Enter username", description: "Type your Roblox username." },
       { title: "Pay", description: "QRIS, e-wallet, bank transfer or retail store." },
       { title: "Receive", description: "Robux straight to your username, items via trade, codes via email." },
@@ -252,7 +293,7 @@ export const en: Dictionary = {
       {
         question: "Do you need my Roblox password?",
         answer:
-          "Never. Robux are sent straight to your username (or via Gamepass) and items through in-game trading or gifting — all we need is your username. Anyone asking for your password is not MOSHERBLOX.",
+          "For Robux and items: never, your username is enough. We only ask for your password and backup codes for Roblox Plus, because the subscription has to be turned on from inside your account. Only enter them at checkout on mosherblox.com: they're encrypted and deleted automatically once the order is done. Our team never asks for your password by DM or chat.",
       },
       {
         question: "What do I need to buy Robux via Send Username (USN)?",
@@ -326,7 +367,7 @@ export const en: Dictionary = {
   },
   footer: {
     description:
-      "A Roblox-only store: cheap Robux straight to your username, Roblox Premium, gift cards and in-game items.",
+      "A Roblox-only store: cheap Robux straight to your username, Roblox Plus, gift cards and in-game items.",
     explore: "Explore",
     products: "Products",
     contact: "Contact",
@@ -355,6 +396,11 @@ export const en: Dictionary = {
         label: "Roblox username",
         placeholder: "e.g. Builderman_01",
         hint: "The gamepass is sent as an in-game gift to this account.",
+      },
+      login: {
+        label: "Roblox username",
+        placeholder: "e.g. Builderman_01",
+        hint: "We log in to this account to turn on Roblox Plus.",
       },
       voucher: {
         label: "Email for code delivery",
@@ -416,6 +462,10 @@ export const en: Dictionary = {
       confirmAccount: "Make sure it's the right Roblox account, then tick the confirmation.",
       duplicateAccount: "This username is already in this order. Use another account.",
       robloxNotFound: "This username doesn't exist on Roblox. Check the spelling.",
+      passwordRequired: "Enter your Roblox account password.",
+      backupCodesMissing: "Enter 5 backup codes, or upload a photo of them.",
+      invalidBackupCode: "Backup codes are 6–12 letters or digits. Please check them.",
+      codesImageInvalid: "The photo must be a JPG, PNG or WebP, max 4 MB.",
     },
     robloxCheck: {
       checking: "Checking the Roblox account…",

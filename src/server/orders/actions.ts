@@ -12,7 +12,21 @@ import { MAX_GROUP_ACCOUNTS } from "@/lib/orders/types";
 import type { OrderErrorCode } from "@/lib/validation";
 import { acceptsAmount } from "@/data/payments";
 import type { RobuxMethodId } from "@/data/robux";
-import { normalizeWhatsapp } from "@/lib/validation";
+import {
+  LIMITS,
+  normalizeWhatsapp,
+  PLUS_BACKUP_CODES,
+  sanitizeBackupCode,
+  validatePlusOrder,
+} from "@/lib/validation";
+import { PLUS_SLUG } from "@/data/products";
+import {
+  deleteLoginImage,
+  loginVaultReady,
+  saveLoginImage,
+  sealLogin,
+  type PlusLogin,
+} from "@/server/orders/login-vault";
 import { quoteProductOrder, quoteRobuxOrder, type OrderQuote, type QuoteResult } from "@/server/orders/quote";
 import { claimPayment, createOrder, createOrderGroup, findOrder } from "@/server/orders/service";
 import { deleteProof, saveProof } from "@/server/payments/proof-storage";
@@ -23,6 +37,8 @@ import { notifyTeam } from "@/server/jobs/queue";
 import { after } from "next/server";
 import { isProductSoldOut, isRobuxMethodSoldOut, type SiteSettings } from "@/lib/settings";
 import { getProductBySlug } from "@/lib/catalog";
+import type { GamepassGame } from "@/data/gamepasses";
+import { getFreshGamepassCatalog } from "@/server/gamepasses";
 import { lookupRobloxUser } from "@/server/roblox/users";
 import { hasReview } from "@/server/reviews";
 
@@ -35,7 +51,14 @@ import { hasReview } from "@/server/reviews";
 
 const str = (value: unknown, max = 300) => (typeof value === "string" ? value.slice(0, max) : "");
 
-async function create(quote: QuoteResult, settings: SiteSettings, acceptedPreorder: boolean): Promise<CreateOrderResult> {
+async function create(
+  quote: QuoteResult,
+  settings: SiteSettings,
+  acceptedPreorder: boolean,
+  /** Roblox Plus: the login to store (encrypted) with the order. */
+  login?: { data: PlusLogin; image: File | null },
+  games?: readonly GamepassGame[],
+): Promise<CreateOrderResult> {
   // Closed by the owner: only as a pre-order the buyer agreed to (a page opened before shows the
   // disclaimer after this error). Open again meanwhile = a normal order, whatever the page showed.
   const isPreorder = !settings.storeOpen;
@@ -55,7 +78,7 @@ async function create(quote: QuoteResult, settings: SiteSettings, acceptedPreord
 
   // The Roblox account the order is for: looked up here, whatever the browser showed.
   const deliversToUsername =
-    kind === "robux" || (productSlug !== null && getProductBySlug(productSlug)?.delivery !== "voucher");
+    kind === "robux" || (productSlug !== null && getProductBySlug(productSlug, games)?.delivery !== "voucher");
   let roblox: Pick<typeof quote.quote, "account" | "robloxUserId" | "robloxDisplayName"> = {
     account: quote.quote.account,
   };
@@ -70,15 +93,25 @@ async function create(quote: QuoteResult, settings: SiteSettings, acceptedPreord
     }
   }
 
+  // Roblox Plus: the backup-code photo is encrypted to disk first (removed again if the order fails).
+  let image: { file: string; type: string } | null = null;
+  if (login?.image) {
+    const saved = await saveLoginImage(login.image);
+    if (!saved.ok) return { ok: false, error: "invalid", fields: { backupCodes: "codesImageInvalid" } };
+    image = { file: saved.file, type: saved.type };
+  }
+
   try {
     const order = await createOrder({ ...quote.quote, ...roblox }, {
       expiryMinutes: settings.orderExpiryMinutes,
       isPreorder,
+      ...(login ? { login: (orderId: string) => sealLogin(orderId, login.data, image) } : {}),
     });
     // Optional ping for every new order (DISCORD_NOTIFY_NEW_ORDERS=1); after the response is sent.
     if (process.env.DISCORD_NOTIFY_NEW_ORDERS === "1") after(() => notifyTeam({ kind: "newOrder", orderId: order.id }));
     return { ok: true, order };
   } catch (error) {
+    if (image) await deleteLoginImage(image.file).catch(() => undefined);
     console.error("[orders] create failed", error);
     return { ok: false, error: "unavailable" };
   }
@@ -208,7 +241,14 @@ export async function createRobuxGroupOrderAction(input: RobuxGroupOrderInput): 
 
 export async function createProductOrderAction(input: ProductOrderInput): Promise<CreateOrderResult> {
   const raw = (input ?? {}) as Partial<Record<keyof ProductOrderInput, unknown>>;
-  const [settings, payment] = await Promise.all([getFreshSettings(), paymentChoice(raw.paymentId)]);
+  // Roblox Plus needs the login and has its own action (createPlusOrderAction).
+  if (getProductBySlug(str(raw.productSlug, 100))?.delivery === "login") return { ok: false, error: "invalid" };
+  // Gamepass games and prices as the admin set them, read fresh (never the page's copy).
+  const [settings, payment, games] = await Promise.all([
+    getFreshSettings(),
+    paymentChoice(raw.paymentId),
+    getFreshGamepassCatalog(),
+  ]);
   if (payment === "unavailable") return { ok: false, error: "unavailable" };
   return create(
     quoteProductOrder({
@@ -219,10 +259,65 @@ export async function createProductOrderAction(input: ProductOrderInput): Promis
       paymentId: str(raw.paymentId, 40),
       confirmedAccount: raw.confirmedAccount === true,
       acceptedPreorder: raw.acceptedPreorder === true,
-    }, payment),
+    }, payment, games),
     settings,
     raw.acceptedPreorder === true,
+    undefined,
+    games,
   );
+}
+
+/**
+ * Roblox Plus: FormData with optionId, account, password, backupCode (×5, may be empty),
+ * whatsapp, paymentId, confirmedAccount, acceptedPreorder ("1") and an optional `codesImage`
+ * (photo of the backup codes instead of typing them). The login is encrypted and stored with
+ * the order; it is never logged or sent back.
+ */
+export async function createPlusOrderAction(formData: FormData): Promise<CreateOrderResult> {
+  if (!(formData instanceof FormData)) return { ok: false, error: "invalid" };
+  // No encryption key = never store a password in plain text: refuse instead.
+  if (!loginVaultReady()) {
+    console.error("[orders] LOGIN_DATA_KEY is not set: Roblox Plus orders are refused");
+    return { ok: false, error: "unavailable" };
+  }
+  const text = (name: string, max = 300) => str(formData.get(name), max);
+  const image = formData.get("codesImage");
+  const codesImage = image instanceof File && image.size > 0 ? image : null;
+  const draft = {
+    optionId: text("optionId", 100),
+    account: text("account"),
+    password: text("password", LIMITS.passwordMax + 1),
+    backupCodes: Array.from({ length: PLUS_BACKUP_CODES }, (_, index) =>
+      sanitizeBackupCode(str(formData.getAll("backupCode")[index], 40)),
+    ),
+    hasCodesImage: codesImage !== null,
+    whatsapp: text("whatsapp", 32),
+    paymentId: text("paymentId", 40),
+    confirmedAccount: formData.get("confirmedAccount") === "1",
+    acceptedPreorder: formData.get("acceptedPreorder") === "1",
+  };
+  const product = getProductBySlug(PLUS_SLUG);
+  if (!product) return { ok: false, error: "unavailable" };
+  const [settings, payment] = await Promise.all([getFreshSettings(), paymentChoice(draft.paymentId)]);
+  if (payment === "unavailable") return { ok: false, error: "unavailable" };
+
+  const quote = quoteProductOrder({ ...draft, productSlug: PLUS_SLUG }, payment);
+  // The login fields, with the same rules as the page.
+  const loginFields = validatePlusOrder(
+    product.options.map((option) => option.id),
+    { ...draft, paymentId: draft.paymentId || "-" },
+  );
+  const loginErrors = { password: loginFields.password, backupCodes: loginFields.backupCodes };
+  if (loginErrors.password || loginErrors.backupCodes) {
+    const fields = { ...(quote.ok ? {} : quote.fields) };
+    if (loginErrors.password) fields.password = loginErrors.password;
+    if (loginErrors.backupCodes) fields.backupCodes = loginErrors.backupCodes;
+    return { ok: false, error: "invalid", fields };
+  }
+  return create(quote, settings, draft.acceptedPreorder, {
+    data: { password: draft.password, backupCodes: draft.backupCodes.filter(Boolean) },
+    image: codesImage,
+  });
 }
 
 export async function findOrderAction(id: string, whatsapp: string): Promise<FindOrderResult> {

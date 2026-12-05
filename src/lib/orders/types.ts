@@ -95,6 +95,21 @@ export interface ProductOrderInput {
   acceptedPreorder: boolean;
 }
 
+/** Roblox Plus: the team logs in to the buyer's account (sent as FormData, encrypted on the server). */
+export interface PlusOrderInput {
+  optionId: string;
+  account: string;
+  password: string;
+  /** PLUS_BACKUP_CODES entries; may be empty when `codesImage` is given. */
+  backupCodes: string[];
+  /** Photo of the backup codes instead of typing them. */
+  codesImage: File | null;
+  whatsapp: string;
+  paymentId: string;
+  confirmedAccount: boolean;
+  acceptedPreorder: boolean;
+}
+
 /** Up to this many Roblox accounts in one Robux checkout (Send Username only). */
 export const MAX_GROUP_ACCOUNTS = 5;
 

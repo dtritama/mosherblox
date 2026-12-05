@@ -33,6 +33,7 @@ export const siteConfig = {
 
 export const navItems: readonly NavItem[] = [
   { key: "robux", href: "/robux" },
+  { key: "plus", href: "/roblox-plus" },
   { key: "gamepass", href: "/gamepass" },
   { key: "shop", href: "#shop" },
   { key: "deals", href: "#deals" },

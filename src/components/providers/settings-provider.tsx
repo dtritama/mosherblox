@@ -4,6 +4,7 @@ import { createContext, useContext, type ReactNode } from "react";
 
 import { defaultSettings, type SiteSettings } from "@/lib/settings";
 import type { PaymentOption } from "@/lib/payment-methods";
+import { gamepassGames as defaultGamepassGames, type GamepassGame } from "@/data/gamepasses";
 import { defaultContact, type ContactContent } from "@/lib/site-content";
 import type { PublicStats } from "@/server/stats";
 
@@ -13,6 +14,8 @@ export type StoreSettings = Pick<SiteSettings, "robuxRates" | "qris" | "soldOut"
   contact: ContactContent;
   /** Transfer accounts offered next to the QRIS (names and logos only). */
   paymentOptions: PaymentOption[];
+  /** Gamepass games + passes as the admin set them (/admin/gamepasses). */
+  gamepassGames: readonly GamepassGame[];
 };
 
 const SettingsContext = createContext<StoreSettings>({
@@ -25,6 +28,7 @@ const SettingsContext = createContext<StoreSettings>({
   stats: { sendUsernameCompleted: null, robuxSold: null },
   contact: defaultContact,
   paymentOptions: [],
+  gamepassGames: defaultGamepassGames,
 });
 
 export function SettingsProvider({ value, children }: { value: StoreSettings; children: ReactNode }) {

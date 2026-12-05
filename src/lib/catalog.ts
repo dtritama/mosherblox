@@ -30,32 +30,40 @@ function gamepassGameToProduct(game: GamepassGame): Product {
   };
 }
 
-const gamepassProducts: readonly Product[] = gamepassGames.map(gamepassGameToProduct);
+/**
+ * Gamepass games come from the admin catalog (server: getGamepassCatalog / getFreshGamepassCatalog;
+ * client: useStoreSettings().gamepassGames). Every helper below takes that list; without one it
+ * uses the built-in defaults (src/data/gamepasses.ts).
+ */
+type Games = readonly GamepassGame[];
 
 /** Looks up regular products and gamepass products (slug `gamepass-<game>`). */
-export function getProductBySlug(slug: string) {
-  return products.find((product) => product.slug === slug) ?? gamepassProducts.find((product) => product.slug === slug);
+export function getProductBySlug(slug: string, games: Games = gamepassGames) {
+  const product = products.find((item) => item.slug === slug);
+  if (product || !slug.startsWith(GAMEPASS_SLUG_PREFIX)) return product;
+  const game = games.find((item) => `${GAMEPASS_SLUG_PREFIX}${item.slug}` === slug);
+  return game ? gamepassGameToProduct(game) : undefined;
 }
 
 /** Everything that can be bought through the checkout dialog: shop products + gamepass games. */
-export function getAllCheckoutProducts(): readonly Product[] {
-  return [...products, ...gamepassProducts];
+export function getAllCheckoutProducts(games: Games = gamepassGames): readonly Product[] {
+  return [...products, ...games.map(gamepassGameToProduct)];
 }
 
 export const gamepassProductSlug = (gameSlug: string) => `${GAMEPASS_SLUG_PREFIX}${gameSlug}`;
 
-export function getGamepassGame(slug: string) {
-  return gamepassGames.find((game) => game.slug === slug);
+export function getGamepassGame(slug: string, games: Games = gamepassGames) {
+  return games.find((game) => game.slug === slug);
 }
 
 export function getGamepassStartingPrice(game: GamepassGame) {
   return Math.min(...game.passes.map((pass) => pass.price));
 }
 
-export function filterGamepassGames(query: string) {
+export function filterGamepassGames(query: string, games: Games = gamepassGames) {
   const q = normalize(query);
-  if (!q) return gamepassGames;
-  return gamepassGames.filter((game) =>
+  if (!q) return games;
+  return games.filter((game) =>
     normalize([game.name, ...game.passes.map((pass) => pass.name)].join(" ")).includes(q),
   );
 }

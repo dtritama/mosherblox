@@ -17,13 +17,14 @@ import {
 } from "@/components/admin/settings-forms";
 import { products } from "@/data/products";
 import { robuxConfig } from "@/data/robux";
-import { gamepassGames } from "@/data/gamepasses";
 import { gamepassProductSlug } from "@/lib/catalog";
 import { formatAdminDate } from "@/components/admin/status-badge";
 import { interpolate } from "@/i18n/format";
 import type { SiteSettings } from "@/lib/settings";
 import { requireAdmin } from "@/server/auth/admin";
 import { getFreshSettings, getSettingsMeta, type SettingMeta } from "@/server/settings";
+import { getFreshGamepassCatalog } from "@/server/gamepasses";
+import type { GamepassGame } from "@/data/gamepasses";
 
 export const metadata: Metadata = { title: adminCopy.settings.title };
 
@@ -31,8 +32,8 @@ const t = adminCopy.settings;
 
 const robuxMethodNames = { "send-username": "Via Send Username", gamepass: "Via Gamepass" } as const;
 
-/** Everything that can be switched off, in the order buyers see it. */
-const stockItems: StockItem[] = [
+/** Everything that can be switched off, in the order buyers see it (gamepass games as the admin set them). */
+const stockItemsFor = (gamepassGames: readonly GamepassGame[]): StockItem[] => [
   ...robuxConfig.methods.map((method) => ({
     id: method.id,
     name: `Robux ${robuxMethodNames[method.id]}`,
@@ -52,7 +53,8 @@ export default function AdminSettingsPage() {
 
 async function Settings() {
   const admin = await requireAdmin();
-  const [settings, meta] = await Promise.all([getFreshSettings(), getSettingsMeta()]);
+  const [settings, meta, games] = await Promise.all([getFreshSettings(), getSettingsMeta(), getFreshGamepassCatalog()]);
+  const stockItems = stockItemsFor(games);
   const isOwner = admin.role === "owner";
 
   return (

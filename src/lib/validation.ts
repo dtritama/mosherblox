@@ -13,6 +13,9 @@ export const LIMITS = {
   usernameMax: 20,
   emailMax: 254,
   whatsappMax: 24,
+  /** Roblox Plus login (Roblox allows up to 200; nobody types more than this). */
+  passwordMax: 200,
+  backupCodeMax: 12,
 } as const;
 
 /** Roblox usernames: 3–20 characters, letters/digits, at most one underscore, not at the start or end. */
@@ -38,7 +41,15 @@ export type OrderErrorCode =
   /** The buyer didn't tick "Ya, ini akun Roblox saya" under the looked-up account. */
   | "confirmAccount"
   /** The server found no Roblox account with that username. */
-  | "robloxNotFound";
+  | "robloxNotFound"
+  /** Roblox Plus: no password typed. */
+  | "passwordRequired"
+  /** Roblox Plus: fewer than PLUS_BACKUP_CODES codes and no photo of them. */
+  | "backupCodesMissing"
+  /** Roblox Plus: a typed backup code isn't 6–12 letters/digits. */
+  | "invalidBackupCode"
+  /** Roblox Plus: the backup code photo is too big or not an image. */
+  | "codesImageInvalid";
 
 export type AccountFieldType = "username" | "email";
 
@@ -158,5 +169,43 @@ export function validateRobuxOrder(draft: RobuxOrderDraft): RobuxOrderErrors {
   if (!normalizeWhatsapp(draft.whatsapp)) errors.whatsapp = "invalidWhatsapp";
   if (!draft.paymentId) errors.payment = "pickPayment";
   if (getRobuxMethod(draft.method).requires2sv && !draft.confirmed2sv) errors.confirm2sv = "confirm2sv";
+  return errors;
+}
+
+/* ---------- Roblox Plus (the team logs in to the buyer's account) ---------- */
+
+/** How many backup codes the buyer types (or one photo of them instead). */
+export const PLUS_BACKUP_CODES = 5;
+
+const BACKUP_CODE = /^[A-Za-z0-9]{6,12}$/;
+
+/** Letters and digits only: spaces and dashes people copy along are dropped. */
+export function sanitizeBackupCode(value: string) {
+  return value.replace(/[^A-Za-z0-9]/g, "").slice(0, LIMITS.backupCodeMax);
+}
+
+export type PlusOrderField =
+  "option" | "account" | "confirmAccount" | "password" | "backupCodes" | "whatsapp" | "payment";
+export type PlusOrderErrors = Partial<Record<PlusOrderField, OrderErrorCode>>;
+
+export interface PlusOrderDraft {
+  optionId: string;
+  account: string;
+  password: string;
+  /** Always PLUS_BACKUP_CODES entries ("" = empty input). */
+  backupCodes: string[];
+  /** The buyer attached a photo of the backup codes instead of typing them. */
+  hasCodesImage: boolean;
+  whatsapp: string;
+  paymentId: string;
+  confirmedAccount: boolean;
+}
+
+export function validatePlusOrder(optionIds: readonly string[], draft: PlusOrderDraft): PlusOrderErrors {
+  const errors: PlusOrderErrors = validateOrder("login", optionIds, draft);
+  if (!draft.password || draft.password.length > LIMITS.passwordMax) errors.password = "passwordRequired";
+  const typed = draft.backupCodes.filter(Boolean);
+  if (typed.some((code) => !BACKUP_CODE.test(code))) errors.backupCodes = "invalidBackupCode";
+  else if (!draft.hasCodesImage && typed.length < PLUS_BACKUP_CODES) errors.backupCodes = "backupCodesMissing";
   return errors;
 }

@@ -5,9 +5,9 @@
  */
 export const id = {
   meta: {
-    title: "MOSHERBLOX — Toko Robux, Premium & Item Roblox",
+    title: "MOSHERBLOX — Toko Robux, Roblox Plus & Item Roblox",
     description:
-      "MOSHERBLOX adalah toko khusus Roblox: Robux murah via Send Username (USN), Roblox Premium, gift card, dan item Blox Fruits, Grow a Garden, Adopt Me! dan lainnya.",
+      "MOSHERBLOX adalah toko khusus Roblox: Robux murah via Send Username (USN), Roblox Plus, gift card, dan item Blox Fruits, Grow a Garden, Adopt Me! dan lainnya.",
     ogTitle: "MOSHERBLOX — Tempat top up Roblox kamu.",
     keywords: [
       "beli robux",
@@ -16,6 +16,7 @@ export const id = {
       "robux usn",
       "robux via gamepass",
       "top up roblox",
+      "roblox plus",
       "roblox premium",
       "gift card roblox",
       "blox fruits",
@@ -60,6 +61,7 @@ export const id = {
     buyRobux: "Beli Robux",
     items: {
       robux: "Robux",
+      plus: "Roblox Plus",
       gamepass: "Gamepass",
       shop: "Toko",
       deals: "Promo",
@@ -73,7 +75,7 @@ export const id = {
     headline: ["Upgrade", "Roblox-mu", "bareng"],
     highlight: "MOSHERBLOX",
     description:
-      "Robux murah langsung ke username kamu (USN), juga via Gamepass, Roblox Premium, gift card, dan item langka untuk Blox Fruits, Grow a Garden, Adopt Me! dan lainnya.",
+      "Robux murah langsung ke username kamu (USN), juga via Gamepass, Roblox Plus, gift card, dan item langka untuk Blox Fruits, Grow a Garden, Adopt Me! dan lainnya.",
     buyRobux: "Beli Robux",
     browseItems: "Lihat item",
     card: {
@@ -192,13 +194,52 @@ export const id = {
     buy: "Beli {amount} Robux",
     newOrder: "Buat pesanan baru",
   },
+  plus: {
+    metaTitle: "Beli Roblox Plus",
+    metaDescription:
+      "Langganan Roblox Plus (dulu Roblox Premium) lebih hemat. Pilih paket, isi data akun, bayar, dan langganan kamu kami aktifkan.",
+    eyebrow: "Roblox Plus",
+    titleStart: "Langganan",
+    titleHighlight: "Roblox Plus",
+    description:
+      "Dulu namanya Roblox Premium. Pilih paket, isi data login akun kamu, bayar, dan tim kami yang mengaktifkan langganannya.",
+    steps: { package: "Pilih paket", account: "Data login Roblox", payment: "Metode pembayaran" },
+    packagesLabel: "Paket Roblox Plus",
+    why: {
+      title: "Kenapa perlu password dan backup code?",
+      body: "Roblox Plus cuma bisa diaktifkan dari dalam akun kamu, jadi tim kami perlu login sebentar. Backup code dipakai untuk melewati 2-Step Verification, jadi kamu nggak perlu standby kirim kode.",
+      encrypted: "Data login dienkripsi dan cuma bisa dibuka admin yang memproses pesanan kamu.",
+      deleted: "Otomatis dihapus begitu pesanan selesai atau dibatalkan.",
+      after: "Setelah selesai, ganti password dan buat backup code baru biar akun kamu tetap aman.",
+    },
+    password: {
+      label: "Password Roblox",
+      placeholder: "Password akun Roblox kamu",
+      show: "Tampilkan password",
+      hide: "Sembunyikan password",
+    },
+    backup: {
+      label: "Backup code",
+      hint: "Cari di Roblox: Settings → Security → 2-Step Verification → Backup Codes.",
+      code: "Backup code {n}",
+      or: "atau",
+      upload: "Upload foto backup code",
+      uploadHint: "Screenshot atau foto daftar backup code kamu. JPG, PNG, atau WebP, maks. 4 MB.",
+      remove: "Hapus foto",
+      imageUsed: "Kami pakai foto ini, jadi kotak kode di atas boleh dikosongkan.",
+      previewAlt: "Foto backup code yang kamu pilih",
+    },
+    summary: { package: "Paket" },
+    buy: "Beli Roblox Plus",
+    newOrder: "Buat pesanan baru",
+  },
   shop: {
     eyebrow: "Toko Roblox",
-    titleStart: "Premium, gift card &",
+    titleStart: "Roblox Plus, gift card &",
     titleHighlight: "item game langka",
     description: "Buah permanen, pet legendaris, Diamonds dan lainnya — dikirim ke username Roblox kamu.",
     filterLabel: "Filter kategori",
-    categories: { all: "Semua", items: "Item Game", premium: "Premium", giftcard: "Gift Card" },
+    categories: { all: "Semua", items: "Item Game", premium: "Roblox Plus", giftcard: "Gift Card" },
     searchLabel: "Cari item",
     searchPlaceholder: "Cari game atau item…",
     clearSearch: "Hapus pencarian",
@@ -212,7 +253,7 @@ export const id = {
     eyebrow: "Flash deal",
     titleStart: "Promo hari ini,",
     titleHighlight: "habis tengah malam",
-    description: "Harga terbatas untuk Robux, Premium dan item populer. Ambil sebelum waktunya habis.",
+    description: "Harga terbatas untuk Robux, Roblox Plus dan item populer. Ambil sebelum waktunya habis.",
     timerLabel: "Flash deal berakhir tengah malam",
     units: { hours: "Jam", minutes: "Menit", seconds: "Detik" },
   },
@@ -240,7 +281,7 @@ export const id = {
     titleStart: "Empat langkah.",
     titleHighlight: "Tanpa ribet.",
     steps: [
-      { title: "Pilih", description: "Pilih jumlah Robux, Premium, gift card, atau item." },
+      { title: "Pilih", description: "Pilih jumlah Robux, Roblox Plus, gift card, atau item." },
       { title: "Masukkan username", description: "Ketik username Roblox kamu." },
       { title: "Bayar", description: "QRIS, e-wallet, transfer bank, atau gerai retail." },
       { title: "Terima", description: "Robux langsung ke username, item via trade, kode via email." },
@@ -257,7 +298,7 @@ export const id = {
       {
         question: "Apakah kalian butuh password Roblox saya?",
         answer:
-          "Tidak pernah. Robux dikirim langsung ke username kamu (atau lewat Gamepass), dan item lewat trade atau gift di dalam game — yang kami butuhkan cuma username. Siapa pun yang meminta password kamu bukan MOSHERBLOX.",
+          "Untuk Robux dan item: tidak pernah, cukup username kamu. Password dan backup code cuma diminta untuk Roblox Plus, karena langganannya harus diaktifkan dari dalam akun kamu. Isi hanya di halaman checkout mosherblox.com: datanya dienkripsi dan dihapus otomatis begitu pesanan selesai. Admin kami nggak pernah minta password lewat DM atau chat.",
       },
       {
         question: "Apa syarat beli Robux via Send Username (USN)?",
@@ -331,7 +372,7 @@ export const id = {
     secondary: "Lihat flash deal",
   },
   footer: {
-    description: "Toko khusus Roblox: Robux murah langsung ke username, Roblox Premium, gift card dan item game.",
+    description: "Toko khusus Roblox: Robux murah langsung ke username, Roblox Plus, gift card dan item game.",
     explore: "Jelajahi",
     products: "Produk",
     contact: "Kontak",
@@ -360,6 +401,11 @@ export const id = {
         label: "Username Roblox",
         placeholder: "contoh: Builderman_01",
         hint: "Gamepass dikirim sebagai gift ke akun ini di dalam game.",
+      },
+      login: {
+        label: "Username Roblox",
+        placeholder: "contoh: Builderman_01",
+        hint: "Kami login ke akun ini untuk mengaktifkan Roblox Plus.",
       },
       voucher: {
         label: "Email untuk pengiriman kode",
@@ -421,6 +467,10 @@ export const id = {
       confirmAccount: "Pastikan akun Roblox-nya benar, lalu centang konfirmasinya.",
       duplicateAccount: "Username ini sudah ada di pesanan ini. Pakai akun lain.",
       robloxNotFound: "Username ini tidak ada di Roblox. Cek lagi ejaannya.",
+      passwordRequired: "Masukkan password akun Roblox kamu.",
+      backupCodesMissing: "Isi 5 backup code, atau upload foto backup code-nya.",
+      invalidBackupCode: "Backup code berisi 6–12 huruf atau angka. Cek lagi ya.",
+      codesImageInvalid: "Fotonya harus JPG, PNG, atau WebP, maks. 4 MB.",
     },
     robloxCheck: {
       checking: "Mengecek akun Roblox…",

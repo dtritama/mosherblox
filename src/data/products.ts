@@ -23,20 +23,25 @@ function options(slug: string, rows: readonly Row[]): ProductOption[] {
   }));
 }
 
+/** Roblox Plus (formerly Roblox Premium): its own page and checkout, see components/plus. */
+export const PLUS_SLUG = "roblox-plus";
+
 export const products: readonly Product[] = [
   {
-    slug: "roblox-premium",
-    name: "Roblox Premium",
-    subtitle: t("Robux bulanan + fitur Premium", "Monthly Robux + Premium perks"),
+    // Was "Roblox Premium" (renamed by Roblox). Bought on its own page, /roblox-plus: the team logs
+    // in to the buyer's account with the login + backup codes given at checkout.
+    slug: PLUS_SLUG,
+    name: "Roblox Plus",
+    subtitle: t("Robux bulanan + fitur Plus", "Monthly Robux + Plus perks"),
     category: "premium",
     icon: "crown",
     accent: ["#d9f6a6", "#86c92b"],
     tag: "Best value",
-    delivery: "voucher",
-    options: options("roblox-premium", [
-      [t("Premium 450 · 1 Bulan", "Premium 450 · 1 Month"), 1, 62900, 69000],
-      [t("Premium 1000 · 1 Bulan", "Premium 1000 · 1 Month"), 1, 139000],
-      [t("Premium 2200 · 1 Bulan", "Premium 2200 · 1 Month"), 1, 279000],
+    delivery: "login",
+    options: options(PLUS_SLUG, [
+      [t("Roblox Plus 450 · 1 Bulan", "Roblox Plus 450 · 1 Month"), 1, 62900, 69000],
+      [t("Roblox Plus 1000 · 1 Bulan", "Roblox Plus 1000 · 1 Month"), 1, 139000],
+      [t("Roblox Plus 2200 · 1 Bulan", "Roblox Plus 2200 · 1 Month"), 1, 279000],
     ]),
   },
   {

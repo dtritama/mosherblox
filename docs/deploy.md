@@ -38,7 +38,8 @@ mb restart app
   `mb run --rm -it tools npm run admin:create -- --email admin@mosherblox.com --name Admin --role owner`
 - **Secrets**: `/opt/mosherblox/.env` (only the server user can read it). After editing:
   `mb up -d app worker`. `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` is made by the first deploy and stays the
-  same, so pages open during a deploy keep working (never commit it). Don't change `POSTGRES_PASSWORD` there: Postgres keeps the old one.
+  same, so pages open during a deploy keep working (never commit it). `LOGIN_DATA_KEY` (encrypts
+  Roblox Plus logins) is also made by the deploy once; never change it while Plus orders are open. Don't change `POSTGRES_PASSWORD` there: Postgres keeps the old one.
 - **Never** run `db:seed` here, and never `mb down -v` (deletes the database and uploads).
 
 ## Roll back the code

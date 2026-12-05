@@ -22,8 +22,8 @@ export function GamepassList({ slug }: { slug: string }) {
   const { locale, dict } = useI18n();
   const { openTopUp } = useTopUp();
   const t = dict.gamepass;
-  const { soldOut } = useStoreSettings();
-  const game = getGamepassGame(slug);
+  const { soldOut, gamepassGames } = useStoreSettings();
+  const game = getGamepassGame(slug, gamepassGames);
   if (!game) return null;
   const isSoldOut = soldOut.products.includes(`${GAMEPASS_SLUG_PREFIX}${game.slug}`);
 

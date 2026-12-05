@@ -25,7 +25,7 @@ export function AdminShell({
   children,
 }: {
   admin: AdminUser;
-  current: "dashboard" | "orders" | "reviews" | "content" | "payments" | "settings";
+  current: "dashboard" | "orders" | "reviews" | "content" | "payments" | "gamepasses" | "settings";
   children: ReactNode;
 }) {
   return (
@@ -52,6 +52,7 @@ export function AdminShell({
                 ["reviews", "/admin/reviews", t.reviews],
                 ["content", "/admin/content", t.content],
                 ["payments", "/admin/payments", t.payments],
+                ["gamepasses", "/admin/gamepasses", t.gamepasses],
                 ["settings", "/admin/settings", t.settings],
               ] as const
             ).map(([key, href, label]) => (
@@ -77,7 +78,7 @@ export function AdminShell({
               href="/id"
               target="_blank"
               rel="noopener"
-              className="hidden h-11 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-500 hover:bg-brand-50 hover:text-ink-900 md:inline-flex lg:hidden xl:inline-flex"
+              className="hidden h-11 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-500 hover:bg-brand-50 hover:text-ink-900 md:inline-flex lg:hidden 2xl:inline-flex"
             >
               {t.site}
               <ExternalLink className="size-3.5" aria-hidden="true" />

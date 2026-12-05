@@ -1,12 +1,12 @@
 import type { MetadataRoute } from "next";
 
 import { siteConfig } from "@/config/site";
-import { gamepassGames } from "@/data/gamepasses";
 import { localeHref, locales } from "@/i18n/config";
+import { getGamepassCatalog } from "@/server/gamepasses";
 
-const paths = ["", "/robux", "/check-order", "/gamepass", ...gamepassGames.map((game) => `/gamepass/${game.slug}`)];
-
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const games = await getGamepassCatalog();
+  const paths = ["", "/robux", "/roblox-plus", "/check-order", "/gamepass", ...games.map((game) => `/gamepass/${game.slug}`)];
   return paths.flatMap((path) => {
     const languages = Object.fromEntries(
       locales.map((locale) => [locale, `${siteConfig.url}${localeHref(locale, path)}`]),

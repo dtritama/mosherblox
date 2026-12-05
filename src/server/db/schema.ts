@@ -205,6 +205,22 @@ export const orderEvents = pgTable(
   (t) => [index("order_events_order_idx").on(t.orderId, t.createdAt)],
 );
 
+/**
+ * Roblox Plus: the buyer's Roblox login, so the team can log in and subscribe. `data` is
+ * AES-256-GCM ciphertext (server/orders/login-vault.ts, key LOGIN_DATA_KEY) of the password and
+ * backup codes; `image_file` an encrypted photo of the backup codes in UPLOAD_DIR/logins. The row
+ * and the file are deleted as soon as the order is completed, failed or expired.
+ */
+export const orderLogins = pgTable("order_logins", {
+  orderId: text("order_id")
+    .primaryKey()
+    .references(() => orders.id, { onDelete: "cascade" }),
+  data: text("data").notNull(),
+  /** Random name of the encrypted backup-code photo (null = codes typed). */
+  imageFile: text("image_file"),
+  createdAt: createdAt(),
+});
+
 // ---------------------------------------------------------------------------------------------
 // Payments
 // ---------------------------------------------------------------------------------------------
@@ -318,6 +334,7 @@ export type OrderRow = typeof orders.$inferSelect;
 export type NewOrderRow = typeof orders.$inferInsert;
 export type OrderEventRow = typeof orderEvents.$inferSelect;
 export type PaymentRow = typeof payments.$inferSelect;
+export type OrderLoginRow = typeof orderLogins.$inferSelect;
 export type NewPaymentRow = typeof payments.$inferInsert;
 export type PaymentMethodRow = typeof paymentMethods.$inferSelect;
 export type SettingRow = typeof settings.$inferSelect;

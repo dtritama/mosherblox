@@ -13,8 +13,10 @@ export type ProductTag = "Hot" | "New" | "Promo" | "Best value";
  * - trade:    item is traded/gifted in-game to the customer's Roblox username.
  * - voucher:  a redeem code is emailed to the customer.
  * - gift:     an in-game Gamepass is sent as a gift to the customer's Roblox username.
+ * - login:    the team logs in to the customer's account to subscribe (Roblox Plus): username,
+ *             password and backup codes, on its own page (/roblox-plus), never in the shop dialog.
  */
-export type DeliveryType = "trade" | "voucher" | "gift";
+export type DeliveryType = "trade" | "voucher" | "gift" | "login";
 
 export interface ProductOption {
   id: string;
@@ -62,7 +64,7 @@ export interface PaymentMethod {
   availability: PaymentAvailability;
 }
 
-export type NavKey = "robux" | "gamepass" | "shop" | "deals" | "leaderboard" | "reviews" | "faq" | "checkOrder";
+export type NavKey = "robux" | "plus" | "gamepass" | "shop" | "deals" | "leaderboard" | "reviews" | "faq" | "checkOrder";
 
 export interface NavItem {
   /** Key into `dict.nav.items`. */

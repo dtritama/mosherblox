@@ -71,6 +71,13 @@
       "when": 1796097262330,
       "tag": "0009_order_groups",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796474061877,
+      "tag": "0010_order_logins",
+      "breakpoints": true
     }
   ]
 }

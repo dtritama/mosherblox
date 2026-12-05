@@ -21,6 +21,7 @@ const { expireOverdueOrders, getCompletedNumber, getOrderSummary } = await impor
 const { discordWebhookUrl, newOrderMessage, paymentClaimedMessage, postToDiscord, vouchMessage } =
   await import("@/server/notify/discord");
 const { fetchAvatarUrls } = await import("@/server/roblox/users");
+const { purgeFinishedLogins } = await import("@/server/orders/login-vault");
 type NotifyJob = import("@/server/jobs/queue").NotifyJob;
 
 const log = (...args: unknown[]) => console.log(new Date().toISOString(), "[worker]", ...args);
@@ -41,6 +42,9 @@ await boss.schedule(QUEUES.expireOrders, "* * * * *", null, { tz: "Asia/Jakarta"
 await boss.work(QUEUES.expireOrders, async () => {
   const expired = await expireOverdueOrders();
   if (expired > 0) log(`expired ${expired} unpaid order(s)`);
+  // Roblox Plus logins are wiped when an order finishes; this catches any wipe that failed.
+  const purged = await purgeFinishedLogins();
+  if (purged > 0) log(`deleted ${purged} leftover Roblox Plus login(s)`);
 });
 
 // --- notify.discord --------------------------------------------------------------------------

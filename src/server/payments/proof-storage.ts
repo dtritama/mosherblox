@@ -15,7 +15,7 @@ import { orderConfig } from "@/data/orders";
  */
 
 // The upload folder is only known at runtime: tell Turbopack not to trace it into the build.
-const uploadRoot = () => path.resolve(/*turbopackIgnore: true*/ process.env.UPLOAD_DIR || "storage/uploads");
+export const uploadRoot = () => path.resolve(/*turbopackIgnore: true*/ process.env.UPLOAD_DIR || "storage/uploads");
 
 /** Real file type from the first bytes — the browser's MIME type and file name are not trusted. */
 export function sniffImage(bytes: Uint8Array): { ext: string; type: string } | null {

@@ -14,6 +14,9 @@ import {
 } from "@/components/admin/status-badge";
 import { StatusActions } from "@/components/admin/status-actions";
 import { DeliveryProof } from "@/components/admin/delivery-proof";
+import { PlusLogin } from "@/components/admin/plus-login";
+import { PLUS_SLUG } from "@/data/products";
+import { readOrderLogin } from "@/server/orders/login-vault";
 import { formatIDR, formatNumber, interpolate } from "@/i18n/format";
 import { getGamepassPrice } from "@/lib/robux-pricing";
 import { RobuxIcon } from "@/components/ui/robux-icon";
@@ -222,6 +225,35 @@ function GroupCard({ order, group }: { order: AdminOrderDetail; group: NonNullab
   );
 }
 
+/**
+ * Roblox Plus: the buyer's login, decrypted only while the order is paid / being processed
+ * (pending = not paid yet; finished = already wiped).
+ */
+async function PlusLoginBox({ order }: { order: AdminOrderDetail }) {
+  const copy = adminCopy.plusLogin;
+  if (order.status === "pending") return <p className="text-sm text-ink-500">{copy.waiting}</p>;
+  if (order.status !== "paid" && order.status !== "processing") {
+    return <p className="text-sm text-ink-500">{copy.deleted}</p>;
+  }
+  let login: Awaited<ReturnType<typeof readOrderLogin>>;
+  try {
+    login = await readOrderLogin(order.id);
+  } catch (error) {
+    console.error("[admin] could not decrypt Roblox Plus login", order.id, error instanceof Error ? error.message : "");
+    return <p className="text-sm text-blush-700">{copy.unreadable}</p>;
+  }
+  if (!login) return <p className="text-sm text-ink-500">{copy.deleted}</p>;
+  return (
+    <PlusLogin
+      orderId={order.id}
+      username={order.account}
+      password={login.password}
+      backupCodes={login.backupCodes}
+      hasImage={login.hasImage}
+    />
+  );
+}
+
 function OrderDetail({ order }: { order: AdminOrderDetail }) {
   const payment = order.payments[0];
   const claimed = order.status === "pending" && payment?.status === "submitted";
@@ -411,6 +443,11 @@ function OrderDetail({ order }: { order: AdminOrderDetail }) {
               {t.chatBuyer}
             </a>
           </Card>
+          {order.productSlug === PLUS_SLUG ? (
+            <Card title={adminCopy.plusLogin.title}>
+              <PlusLoginBox order={order} />
+            </Card>
+          ) : null}
         </div>
       </div>
     </>

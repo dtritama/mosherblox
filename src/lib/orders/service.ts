@@ -2,6 +2,7 @@ import { unstable_isUnrecognizedActionError } from "next/navigation";
 
 import {
   claimPaymentAction,
+  createPlusOrderAction,
   createProductOrderAction,
   createRobuxGroupOrderAction,
   createRobuxOrderAction,
@@ -11,6 +12,7 @@ import type {
   ClaimPaymentResult,
   CreateOrderResult,
   FindOrderResult,
+  PlusOrderInput,
   ProductOrderInput,
   RobuxGroupOrderInput,
   RobuxOrderInput,
@@ -26,6 +28,8 @@ export interface OrderService {
   /** Several Roblox accounts (Send Username), one payment. */
   createRobuxGroupOrder(input: RobuxGroupOrderInput): Promise<CreateOrderResult>;
   createProductOrder(input: ProductOrderInput): Promise<CreateOrderResult>;
+  /** Roblox Plus: the buyer's login goes along (encrypted on the server, never sent back). */
+  createPlusOrder(input: PlusOrderInput): Promise<CreateOrderResult>;
   /** Both the ID and the WhatsApp number must match, so an ID alone can't reveal an order. */
   findOrder(id: string, whatsapp: string): Promise<FindOrderResult>;
   /** "Saya sudah bayar", with an optional transfer screenshot. */
@@ -45,6 +49,19 @@ export const orderService: OrderService = {
   createRobuxOrder: (input) => safely(() => createRobuxOrderAction(input)),
   createRobuxGroupOrder: (input) => safely(() => createRobuxGroupOrderAction(input)),
   createProductOrder: (input) => safely(() => createProductOrderAction(input)),
+  createPlusOrder: (input) => {
+    const form = new FormData();
+    form.set("optionId", input.optionId);
+    form.set("account", input.account);
+    form.set("password", input.password);
+    for (const code of input.backupCodes) form.append("backupCode", code);
+    form.set("whatsapp", input.whatsapp);
+    form.set("paymentId", input.paymentId);
+    form.set("confirmedAccount", input.confirmedAccount ? "1" : "");
+    form.set("acceptedPreorder", input.acceptedPreorder ? "1" : "");
+    if (input.codesImage) form.set("codesImage", input.codesImage);
+    return safely(() => createPlusOrderAction(form));
+  },
   findOrder: (id, whatsapp) => safely(() => findOrderAction(id, whatsapp)),
   claimPayment: ({ orderId, whatsapp, proof }) => {
     const form = new FormData();

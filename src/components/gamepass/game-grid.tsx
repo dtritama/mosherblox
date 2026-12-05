@@ -24,10 +24,10 @@ export function GameGrid() {
   const { locale, dict } = useI18n();
   const t = dict.gamepass;
   const selected = useSelectedLayoutSegment();
-  const { soldOut } = useStoreSettings();
+  const { soldOut, gamepassGames } = useStoreSettings();
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const games = useMemo(() => filterGamepassGames(deferredQuery), [deferredQuery]);
+  const games = useMemo(() => filterGamepassGames(deferredQuery, gamepassGames), [deferredQuery, gamepassGames]);
 
   return (
     <div className="mt-8">

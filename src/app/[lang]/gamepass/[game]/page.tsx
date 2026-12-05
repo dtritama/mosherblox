@@ -4,22 +4,25 @@ import { Suspense } from "react";
 
 import { GamepassList } from "@/components/gamepass/gamepass-list";
 import { GamepassListSkeleton } from "@/components/gamepass/gamepass-list-skeleton";
-import { gamepassGames } from "@/data/gamepasses";
 import { interpolate } from "@/i18n/format";
 import { getI18n } from "@/i18n/get-dictionary";
 import { localeAlternates } from "@/i18n/metadata";
 import { getGamepassGame } from "@/lib/catalog";
+import { getGamepassCatalog } from "@/server/gamepasses";
 
 type Params = PageProps<"/[lang]/gamepass/[game]">["params"];
 
-/** Pre-render one static page per game (per locale): /id/gamepass/blox-fruits, /en/gamepass/blox-fruits… */
-export function generateStaticParams() {
-  return gamepassGames.map((game) => ({ game: game.slug }));
+/**
+ * Pre-render one page per game (per locale) known at build time: /id/gamepass/blox-fruits…
+ * Games the admin adds later are rendered on their first visit.
+ */
+export async function generateStaticParams() {
+  return (await getGamepassCatalog()).map((game) => ({ game: game.slug }));
 }
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/gamepass/[game]">): Promise<Metadata> {
   const { game: slug } = await params;
-  const game = getGamepassGame(slug);
+  const game = getGamepassGame(slug, await getGamepassCatalog());
   if (!game) return {};
   const { locale, dict } = await getI18n();
   return {
@@ -44,6 +47,6 @@ export default function GamepassGamePage({ params }: PageProps<"/[lang]/gamepass
 
 async function GameGamepasses({ params }: { params: Params }) {
   const { game: slug } = await params;
-  if (!getGamepassGame(slug)) notFound();
+  if (!getGamepassGame(slug, await getGamepassCatalog())) notFound();
   return <GamepassList slug={slug} />;
 }
