@@ -22,6 +22,7 @@ import {
   saveRobuxRatesAction,
   saveRobuxStockAction,
   saveSoldOutAction,
+  setSnowAction,
   type SettingsState,
 } from "@/server/admin/settings-actions";
 
@@ -80,6 +81,75 @@ export function ResetButton({ field }: { field: keyof SiteSettings }) {
         {t.reset}
       </button>
     </form>
+  );
+}
+
+/* ---------------------------------------------- Snow ---------------------------------------------- */
+
+/** On / off switch for the seasonal snow on the store pages. Saves at once. */
+export function SnowSwitch({ initial }: { initial: boolean }) {
+  const router = useRouter();
+  const [on, setOn] = useState(initial);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<SettingsState["error"]>();
+  const labelId = useId();
+
+  const toggle = async () => {
+    const next = !on;
+    setPending(true);
+    setError(undefined);
+    setOn(next);
+    try {
+      const result = await setSnowAction(next);
+      if (result.ok) router.refresh();
+      else {
+        setOn(!next);
+        setError(result.error ?? "unavailable");
+      }
+    } catch {
+      setOn(!next);
+      setError("unavailable");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-labelledby={labelId}
+          disabled={pending}
+          onClick={toggle}
+          className={cn(
+            "relative inline-flex h-8 w-14 shrink-0 items-center rounded-full border-2 transition-colors duration-200 disabled:opacity-60",
+            on ? "border-brand-500 bg-brand-400" : "border-brand-200 bg-brand-50",
+          )}
+        >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "grid size-6 place-items-center rounded-full bg-snow shadow-sm ring-1 ring-ink-900/10 transition-transform duration-200",
+              on ? "translate-x-6" : "translate-x-0.5",
+            )}
+          >
+            {pending ? <Loader2 className="size-3.5 animate-spin text-ink-500" aria-hidden="true" /> : null}
+          </span>
+        </button>
+        <div>
+          <p id={labelId} className="text-sm font-semibold text-ink-900">
+            {t.snow.label}
+          </p>
+          <p role="status" className="text-xs text-ink-500">
+            {on ? t.snow.on : t.snow.off}
+          </p>
+        </div>
+      </div>
+      <SubmitError message={error ? t.errors[error] : null} />
+    </div>
   );
 }
 

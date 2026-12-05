@@ -176,6 +176,10 @@ Rules:
   order action looks the account up again on the server: unknown username → refused
   (`robloxNotFound`); found → stores canonical `account`, `roblox_user_id`, `roblox_display_name`;
   Roblox unreachable → order still allowed. Avatars come from `tr.rbxcdn.com` (in the CSP).
+- **Snow** (`snow` setting, "Efek salju" switch at the top of /admin/settings, owner only, off by default): the
+  `[lang]` layout renders `components/layout/snowfall.tsx` (one canvas, z-30, no clicks; crystal flakes + a few soft
+  blurred ones, no round dots (client request), from pre-drawn sprites; white in dark mode, icy blue in light; off for
+  reduced motion). Store pages only, never /admin.
 - **Open / closed = pre-order** (`storeOpen` setting, switch in the admin header; text = `closedMessage`): closed →
   buyers can still order and pay, as a **pre-order** (`orders.is_preorder`): `StoreClosedNotice` (fixed pre-order info
   - owner's text) on Robux page/home/product dialog, required `PreorderConsent`, "Pre-order" buttons. The server decides

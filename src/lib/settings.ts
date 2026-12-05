@@ -41,6 +41,8 @@ export interface SiteSettings {
   storeOpen: boolean;
   /** Shown to buyers while the store is closed. Empty English = the Indonesian text. */
   closedMessage: LocalizedText;
+  /** Seasonal falling snow on the store pages (admin switch). */
+  snow: boolean;
 }
 
 export const defaultSettings: SiteSettings = {
@@ -54,6 +56,7 @@ export const defaultSettings: SiteSettings = {
     id: "Kami lagi istirahat sebentar. Pesananmu kami proses begitu toko buka lagi ya!",
     en: "We're taking a short break. We'll process your order as soon as we're back!",
   },
+  snow: false,
 };
 
 /** Keys in the `settings` table. */
@@ -65,6 +68,7 @@ export const SETTING_KEYS = {
   robuxStock: "robux.stock",
   storeOpen: "store.open",
   closedMessage: "store.closedMessage",
+  snow: "effects.snow",
 } as const satisfies Record<keyof SiteSettings, string>;
 
 export const SETTING_LIMITS = {
@@ -184,5 +188,6 @@ export function mergeSettings(
     robuxStock: isValidStock(stored.robuxStock) ? stored.robuxStock : defaultSettings.robuxStock,
     storeOpen: typeof stored.storeOpen === "boolean" ? stored.storeOpen : defaultSettings.storeOpen,
     closedMessage: parseClosedMessage(stored.closedMessage) ?? defaultSettings.closedMessage,
+    snow: typeof stored.snow === "boolean" ? stored.snow : defaultSettings.snow,
   };
 }

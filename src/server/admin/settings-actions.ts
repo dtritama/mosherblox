@@ -82,6 +82,15 @@ export async function setStoreOpenAction(open: boolean): Promise<SettingsState> 
   });
 }
 
+/** Settings switch: falling snow on the store pages on / off. */
+export async function setSnowAction(on: boolean): Promise<SettingsState> {
+  return run(async (admin) => {
+    if (typeof on !== "boolean") return { error: "invalid" };
+    await saveSetting("snow", on, admin.id);
+    return { ok: true };
+  });
+}
+
 /** Text buyers see while the store is closed. */
 export async function saveClosedMessageAction(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
   return run(async (admin) => {

@@ -6,6 +6,7 @@ import { poppins } from "@/app/fonts/poppins";
 import { BackToTop } from "@/components/layout/back-to-top";
 import { Footer } from "@/components/layout/footer";
 import { Navbar } from "@/components/layout/navbar";
+import { Snowfall } from "@/components/layout/snowfall";
 import { NightDecor } from "@/components/layout/night-decor";
 import { ResumeOrder } from "@/components/orders/resume-order";
 import { THEME_SCRIPT } from "@/components/layout/theme-toggle";
@@ -67,7 +68,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   if (!hasLocale(lang)) notFound();
   // Admin-editable prices + QRIS (cached; refreshed right after a save in /admin/settings).
   // + home content (/admin/content): texts in the dictionary, contact links.
-  const [{ robuxRates, qris, soldOut, robuxStock, storeOpen, closedMessage }, stats, { contact }, dict, navItems, paymentOptions] = await Promise.all([
+  const [{ robuxRates, qris, soldOut, robuxStock, storeOpen, closedMessage, snow }, stats, { contact }, dict, navItems, paymentOptions] = await Promise.all([
     getSiteSettings(),
     getPublicStats(),
     getSiteContent(),
@@ -102,6 +103,8 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
                 <main id="main" className="overflow-x-clip">{children}</main>
                 <Footer />
                 <BackToTop />
+                {/* Seasonal snow, switched on in /admin/settings. */}
+                {snow ? <Snowfall /> : null}
                 <ResumeOrder />
               </TopUpProvider>
             </SettingsProvider>

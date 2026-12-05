@@ -425,6 +425,14 @@ export const adminCopy = {
     saving: "Menyimpan…",
     saved: "Tersimpan. Toko sudah memakai nilai baru.",
     reset: "Kembalikan ke bawaan",
+    snow: {
+      title: "Efek salju",
+      description:
+        "Butiran salju turun pelan di semua halaman toko, cocok buat musim liburan. Tidak muncul di admin, dan otomatis mati untuk pengunjung yang mematikan animasi di HP-nya.",
+      label: "Tampilkan salju di toko",
+      on: "Salju menyala di toko.",
+      off: "Salju mati.",
+    },
     errors: {
       forbidden: "Hanya owner yang bisa mengubah pengaturan.",
       invalid: "Ada isian yang belum benar. Cek pesan di bawah tiap bagian.",

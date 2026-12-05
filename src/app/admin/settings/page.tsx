@@ -11,6 +11,7 @@ import {
   ResetButton,
   RobuxRatesForm,
   RobuxStockForm,
+  SnowSwitch,
   StockForm,
   type StockItem,
 } from "@/components/admin/settings-forms";
@@ -67,6 +68,9 @@ async function Settings() {
 
       {/* Staff see the values but can't change them (the server refuses too). */}
       <fieldset disabled={!isOwner} className="mt-6 grid gap-5 disabled:opacity-60">
+        <Section field="snow" title={t.snow.title} description={t.snow.description} meta={meta.snow} owner={isOwner}>
+          <SnowSwitch initial={settings.snow} />
+        </Section>
         <Section
           field="closedMessage"
           title={t.store.title}
