@@ -7,6 +7,7 @@ import { AdminShell } from "@/components/admin/admin-shell";
 import {
   ClosedMessageForm,
   ExpiryForm,
+  PlusPlansForm,
   QrisForm,
   ResetButton,
   RobuxRatesForm,
@@ -109,6 +110,16 @@ async function Settings() {
           owner={isOwner}
         >
           <RobuxRatesForm initial={settings.robuxRates} />
+        </Section>
+        <Section
+          field="plusPlans"
+          title={t.plus.title}
+          description={t.plus.description}
+          meta={meta.plusPlans}
+          owner={isOwner}
+        >
+          {/* key: a reset starts the form fresh with the built-in plans. */}
+          <PlusPlansForm key={meta.plusPlans?.updatedAt ?? "default"} initial={settings.plusPlans} />
         </Section>
         <Section field="qris" title={t.qris.title} description={t.qris.description} meta={meta.qris} owner={isOwner}>
           {/* key: after a new QR is saved, the form starts fresh with it. */}

@@ -1,5 +1,5 @@
 import { gamepassGames, type GamepassGame } from "@/data/gamepasses";
-import { products } from "@/data/products";
+import { PLUS_SLUG, products } from "@/data/products";
 import type { Locale } from "@/i18n/config";
 import type { Product, ProductCategory, ProductOption } from "@/types";
 import { normalize } from "@/lib/utils";
@@ -37,9 +37,18 @@ function gamepassGameToProduct(game: GamepassGame): Product {
  */
 type Games = readonly GamepassGame[];
 
+/** Roblox Plus plans as the admin set them (settings `plusPlans`; client: useStoreSettings().plusPlans). */
+type Plans = readonly ProductOption[];
+
+/** The shop products with the admin's Roblox Plus plans in place of the built-in ones. */
+export function getShopProducts(plusPlans?: Plans): readonly Product[] {
+  if (!plusPlans) return products;
+  return products.map((product) => (product.slug === PLUS_SLUG ? { ...product, options: [...plusPlans] } : product));
+}
+
 /** Looks up regular products and gamepass products (slug `gamepass-<game>`). */
-export function getProductBySlug(slug: string, games: Games = gamepassGames) {
-  const product = products.find((item) => item.slug === slug);
+export function getProductBySlug(slug: string, games: Games = gamepassGames, plusPlans?: Plans) {
+  const product = getShopProducts(plusPlans).find((item) => item.slug === slug);
   if (product || !slug.startsWith(GAMEPASS_SLUG_PREFIX)) return product;
   const game = games.find((item) => `${GAMEPASS_SLUG_PREFIX}${item.slug}` === slug);
   return game ? gamepassGameToProduct(game) : undefined;
@@ -72,10 +81,6 @@ export function getStartingPrice(product: Product) {
   return Math.min(...product.options.map((option) => option.price));
 }
 
-export function getShopProducts() {
-  return products;
-}
-
 export function filterProducts(
   list: readonly Product[],
   category: ProductCategory | "all",
@@ -101,8 +106,8 @@ export interface FlashDeal {
 }
 
 /** Flash deals are derived from the catalogue: any option with an `originalPrice`. */
-export function getFlashDeals(): FlashDeal[] {
-  return products.flatMap((product) =>
+export function getFlashDeals(plusPlans?: Plans): FlashDeal[] {
+  return getShopProducts(plusPlans).flatMap((product) =>
     product.options
       .filter((option): option is FlashDeal["option"] => typeof option.originalPrice === "number")
       .map((option) => ({ product, option })),

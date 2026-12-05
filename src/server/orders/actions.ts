@@ -296,12 +296,13 @@ export async function createPlusOrderAction(formData: FormData): Promise<CreateO
     confirmedAccount: formData.get("confirmedAccount") === "1",
     acceptedPreorder: formData.get("acceptedPreorder") === "1",
   };
-  const product = getProductBySlug(PLUS_SLUG);
-  if (!product) return { ok: false, error: "unavailable" };
   const [settings, payment] = await Promise.all([getFreshSettings(), paymentChoice(draft.paymentId)]);
   if (payment === "unavailable") return { ok: false, error: "unavailable" };
+  // Plans and prices as the admin set them, read fresh.
+  const product = getProductBySlug(PLUS_SLUG, undefined, settings.plusPlans);
+  if (!product) return { ok: false, error: "unavailable" };
 
-  const quote = quoteProductOrder({ ...draft, productSlug: PLUS_SLUG }, payment);
+  const quote = quoteProductOrder({ ...draft, productSlug: PLUS_SLUG }, payment, undefined, settings.plusPlans);
   // The login fields, with the same rules as the page.
   const loginFields = validatePlusOrder(
     product.options.map((option) => option.id),

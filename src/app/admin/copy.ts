@@ -550,6 +550,26 @@ export const adminCopy = {
         amountRange: "Jumlah Robux tidak valid.",
       },
     },
+    plus: {
+      title: "Paket Roblox Plus",
+      description:
+        "Paket yang bisa dipilih di halaman Roblox Plus, toko dan flash deal. Isi harga coret supaya paket muncul di flash deal.",
+      plan: "Paket {n}",
+      nameId: "Nama paket (Indonesia)",
+      nameEn: "Nama paket (English, opsional)",
+      price: "Harga",
+      originalPrice: "Harga coret (opsional)",
+      add: "Tambah paket",
+      remove: "Hapus paket {n}",
+      moveUp: "Naikkan paket {n}",
+      moveDown: "Turunkan paket {n}",
+      errors: {
+        name: "Isi nama paket.",
+        price: "Harga harus angka bulat lebih dari 0.",
+        originalPrice: "Harga coret harus lebih tinggi dari harga.",
+        count: "Minimal 1 paket, maksimal 10 paket.",
+      },
+    },
     store: {
       title: "Tulisan saat toko tutup",
       description:

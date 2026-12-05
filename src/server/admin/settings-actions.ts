@@ -5,9 +5,11 @@ import {
   isValidExpiry,
   isValidStock,
   parseClosedMessage,
+  parsePlusPlans,
   parseRobuxRates,
   parseSoldOut,
   SETTING_LIMITS,
+  type PlusPlanError,
   type RatesError,
   type SiteSettings,
 } from "@/lib/settings";
@@ -27,6 +29,7 @@ export type SettingsState = {
   ok?: boolean;
   error?: "forbidden" | "invalid" | "unavailable" | "badImage";
   rateErrors?: Partial<Record<RobuxMethodId, RatesError>>;
+  plusErrors?: { index: number; error: PlusPlanError }[];
 };
 
 async function requireOwner(): Promise<AdminUser | null> {
@@ -60,6 +63,22 @@ export async function saveRobuxRatesAction(_prev: SettingsState, formData: FormD
     const parsed = parseRobuxRates(input);
     if (!parsed.ok) return { error: "invalid", rateErrors: parsed.errors };
     await saveSetting("robuxRates", parsed.rates, admin.id);
+    return { ok: true };
+  });
+}
+
+/** Roblox Plus plans (name, price, crossed-out price), sent as JSON. Plan ids are kept. */
+export async function savePlusPlansAction(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
+  return run(async (admin) => {
+    let input: unknown;
+    try {
+      input = JSON.parse(str(formData.get("plans"), 10_000));
+    } catch {
+      return { error: "invalid" };
+    }
+    const parsed = parsePlusPlans(input);
+    if (!parsed.ok) return { error: "invalid", plusErrors: parsed.issues };
+    await saveSetting("plusPlans", parsed.plans, admin.id);
     return { ok: true };
   });
 }
@@ -168,6 +187,7 @@ const RESETTABLE: readonly (keyof SiteSettings)[] = [
   "soldOut",
   "robuxStock",
   "closedMessage",
+  "plusPlans",
 ];
 
 /** Remove the override: back to the value in src/data/*. */

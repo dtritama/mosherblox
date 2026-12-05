@@ -89,6 +89,11 @@ Rules:
   `useStoreSettings()`; pricing functions take `rates` as an optional last argument. Saves call
   `updateTag("settings")`. Uploaded QRIS images live in `UPLOAD_DIR/qris`, served by
   `app/payments/qris/[file]` (immutable cache). The QR is rendered `unoptimized` (exact pixels).
+- **Roblox Plus plans** (`plusPlans` setting, "Paket Roblox Plus" in /admin/settings, owner only, 1–10 plans: name id/en,
+  price, optional crossed-out price = shown as a flash deal). Defaults = the `roblox-plus` options in `data/products.ts`;
+  `parsePlusPlans()` in `lib/settings.ts` keeps plan ids (new ones `roblox-plus-<hex>`). The store reads
+  `useStoreSettings().plusPlans` via `getShopProducts(plans)` / `getFlashDeals(plans)` / `getProductBySlug(slug, games, plans)`;
+  `createPlusOrderAction` prices from the fresh setting.
 - **Gamepass catalog** (`/admin/gamepasses`, owner edits, staff view): games (name, slug, id/en description,
   icon, two colours, tag) and their passes (name, Robux, price, original price, popular). Defaults =
   `src/data/gamepasses.ts`; once saved, the whole list is one JSON row in `settings` (`catalog.gamepasses`).

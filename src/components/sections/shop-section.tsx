@@ -12,10 +12,9 @@ import { SectionHeading } from "@/components/ui/section-heading";
 import { shopCategories, type ShopCategory } from "@/data/products";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
+import { useStoreSettings } from "@/components/providers/settings-provider";
 import { filterProducts, getShopProducts } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
-
-const shopProducts = getShopProducts();
 
 export function ShopSection() {
   const { openTopUp } = useTopUp();
@@ -24,10 +23,11 @@ export function ShopSection() {
   const [category, setCategory] = useState<ShopCategory>("all");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
+  const { plusPlans } = useStoreSettings();
 
   const visible = useMemo(
-    () => filterProducts(shopProducts, category, deferredQuery, locale),
-    [category, deferredQuery, locale],
+    () => filterProducts(getShopProducts(plusPlans), category, deferredQuery, locale),
+    [plusPlans, category, deferredQuery, locale],
   );
 
   return (

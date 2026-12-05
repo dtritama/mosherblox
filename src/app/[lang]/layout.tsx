@@ -69,7 +69,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   if (!hasLocale(lang)) notFound();
   // Admin-editable prices + QRIS (cached; refreshed right after a save in /admin/settings).
   // + home content (/admin/content): texts in the dictionary, contact links.
-  const [{ robuxRates, qris, soldOut, robuxStock, storeOpen, closedMessage, snow }, stats, { contact }, dict, navItems, paymentOptions, gamepassGames] = await Promise.all([
+  const [{ robuxRates, qris, soldOut, robuxStock, storeOpen, closedMessage, snow, plusPlans }, stats, { contact }, dict, navItems, paymentOptions, gamepassGames] = await Promise.all([
     getSiteSettings(),
     getPublicStats(),
     getSiteContent(),
@@ -97,7 +97,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
         </a>
         <I18nProvider locale={lang} dict={dict}>
           <MotionProvider>
-            <SettingsProvider value={{ robuxRates, qris, soldOut, robuxStock, storeOpen, closedMessage, stats, contact, paymentOptions, gamepassGames }}>
+            <SettingsProvider value={{ robuxRates, qris, soldOut, robuxStock, storeOpen, closedMessage, plusPlans, stats, contact, paymentOptions, gamepassGames }}>
               <TopUpProvider>
                 <ScrollProgress />
                 <NightDecor />

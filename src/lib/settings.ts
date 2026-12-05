@@ -1,7 +1,9 @@
 import { orderConfig } from "@/data/orders";
+import { PLUS_SLUG, products } from "@/data/products";
 import { manualQris } from "@/data/payments";
 import { robuxConfig, type RobuxMethodId, type RobuxRateTier } from "@/data/robux";
 import type { LocalizedText } from "@/i18n/config";
+import type { ProductOption } from "@/types";
 import { defaultRobuxRates, type RobuxRates } from "@/lib/robux-pricing";
 
 /**
@@ -43,6 +45,8 @@ export interface SiteSettings {
   closedMessage: LocalizedText;
   /** Seasonal falling snow on the store pages (admin switch). */
   snow: boolean;
+  /** Roblox Plus plans (name, price, crossed-out price) on /roblox-plus, the shop and flash deals. */
+  plusPlans: ProductOption[];
 }
 
 export const defaultSettings: SiteSettings = {
@@ -57,6 +61,7 @@ export const defaultSettings: SiteSettings = {
     en: "We're taking a short break. We'll process your order as soon as we're back!",
   },
   snow: false,
+  plusPlans: [...(products.find((product) => product.slug === PLUS_SLUG)?.options ?? [])],
 };
 
 /** Keys in the `settings` table. */
@@ -69,6 +74,7 @@ export const SETTING_KEYS = {
   storeOpen: "store.open",
   closedMessage: "store.closedMessage",
   snow: "effects.snow",
+  plusPlans: "plus.plans",
 } as const satisfies Record<keyof SiteSettings, string>;
 
 export const SETTING_LIMITS = {
@@ -80,6 +86,9 @@ export const SETTING_LIMITS = {
   expiryMax: 240,
   merchantNameMax: 60,
   closedMessageMax: 300,
+  plusPlansMax: 10,
+  plusNameMax: 60,
+  plusPriceMax: 100_000_000,
 } as const;
 
 export type RatesError = "firstTierZero" | "tierOrder" | "rateRange" | "tierCount" | "amountRange";
@@ -128,6 +137,56 @@ export function parseClosedMessage(input: unknown): LocalizedText | null {
       : "";
   const message = { id: clean(value.id), en: clean(value.en) };
   return message.id ? message : null;
+}
+
+export type PlusPlanError = "name" | "price" | "originalPrice" | "count";
+
+/**
+ * Roblox Plus plans from the admin form (or the database). Ids are kept (orders and links point at
+ * them); a new plan gets `roblox-plus-<random>`. Returns the clean list or every problem by row.
+ */
+export function parsePlusPlans(
+  input: unknown,
+): { ok: true; plans: ProductOption[] } | { ok: false; issues: { index: number; error: PlusPlanError }[] } {
+  const list = Array.isArray(input) ? input : [];
+  const issues: { index: number; error: PlusPlanError }[] = [];
+  if (list.length < 1 || list.length > SETTING_LIMITS.plusPlansMax) issues.push({ index: -1, error: "count" });
+  const name = (value: unknown) =>
+    typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, SETTING_LIMITS.plusNameMax) : "";
+  const whole = (value: unknown) =>
+    isInt(value) ? value : typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value.trim()) : NaN;
+  const ids = new Set<string>();
+  const plans = list.slice(0, SETTING_LIMITS.plusPlansMax).map((item, index): ProductOption => {
+    const row = (item ?? {}) as Record<string, unknown>;
+    const label = (row.label ?? {}) as Record<string, unknown>;
+    const labelId = name(label.id);
+    const labelEn = name(label.en);
+    const price = whole(row.price);
+    const blank = row.originalPrice === undefined || row.originalPrice === null || row.originalPrice === "";
+    const original = blank ? null : whole(row.originalPrice);
+    if (!labelId) issues.push({ index, error: "name" });
+    if (!(price >= 1 && price <= SETTING_LIMITS.plusPriceMax)) issues.push({ index, error: "price" });
+    if (original !== null && !(original > price && original <= SETTING_LIMITS.plusPriceMax)) {
+      issues.push({ index, error: "originalPrice" });
+    }
+    let id = typeof row.id === "string" ? row.id : "";
+    if (!new RegExp(`^${PLUS_SLUG}-[a-z0-9]{1,16}$`).test(id) || ids.has(id)) id = `${PLUS_SLUG}-${randomHex()}`;
+    ids.add(id);
+    return {
+      id,
+      label: { id: labelId, en: labelEn || labelId },
+      amount: 1,
+      price,
+      ...(original !== null ? { originalPrice: original } : {}),
+    };
+  });
+  return issues.length > 0 ? { ok: false, issues } : { ok: true, plans };
+}
+
+function randomHex() {
+  const bytes = new Uint8Array(4);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 export function isValidExpiry(value: unknown): value is number {
@@ -189,5 +248,10 @@ export function mergeSettings(
     storeOpen: typeof stored.storeOpen === "boolean" ? stored.storeOpen : defaultSettings.storeOpen,
     closedMessage: parseClosedMessage(stored.closedMessage) ?? defaultSettings.closedMessage,
     snow: typeof stored.snow === "boolean" ? stored.snow : defaultSettings.snow,
+    plusPlans: (() => {
+      if (stored.plusPlans === undefined) return defaultSettings.plusPlans;
+      const parsed = parsePlusPlans(stored.plusPlans);
+      return parsed.ok ? parsed.plans : defaultSettings.plusPlans;
+    })(),
   };
 }

@@ -41,8 +41,6 @@ import {
   type PlusOrderErrors,
 } from "@/lib/validation";
 
-const product = getProductBySlug(PLUS_SLUG)!;
-const optionIds = product.options.map((option) => option.id);
 const emptyCodes = () => Array.from({ length: PLUS_BACKUP_CODES }, () => "");
 
 interface CodesImage {
@@ -66,7 +64,10 @@ export function PlusPanel({ className }: { className?: string }) {
   const codesLabelId = useId();
   const codesMessageId = useId();
 
-  const { soldOut, storeOpen } = useStoreSettings();
+  const { soldOut, storeOpen, plusPlans } = useStoreSettings();
+  // The plans as the admin set them (/admin/settings).
+  const product = getProductBySlug(PLUS_SLUG, undefined, plusPlans)!;
+  const optionIds = product.options.map((option) => option.id);
   const isSoldOut = soldOut.products.includes(PLUS_SLUG);
   const searchParams = useSearchParams();
   const [draft, setDraft] = useState<Omit<PlusOrderDraft, "hasCodesImage">>(() => {

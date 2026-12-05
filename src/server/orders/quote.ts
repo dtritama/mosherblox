@@ -8,6 +8,7 @@ import { formatNumber } from "@/i18n/format";
 import { getProductBySlug } from "@/lib/catalog";
 import type { GamepassGame } from "@/data/gamepasses";
 import type { ProductOrderInput, RobuxOrderInput } from "@/lib/orders/types";
+import type { ProductOption } from "@/types";
 import { calculateRobuxPrice, type RobuxRates } from "@/lib/robux-pricing";
 import type { PayTo } from "@/lib/payment-methods";
 import type { CheckoutPayment } from "@/server/payment-methods";
@@ -79,13 +80,14 @@ export function quoteRobuxOrder(input: RobuxOrderInput, payment: CheckoutPayment
   };
 }
 
-/** `games`: the gamepass catalog in effect (admin edits, read fresh by the action). */
+/** `games` / `plusPlans`: the gamepass catalog and Roblox Plus plans in effect (admin edits, read fresh by the action). */
 export function quoteProductOrder(
   input: ProductOrderInput,
   payment: CheckoutPayment | null,
   games?: readonly GamepassGame[],
+  plusPlans?: readonly ProductOption[],
 ): QuoteResult {
-  const product = getProductBySlug(input.productSlug, games);
+  const product = getProductBySlug(input.productSlug, games, plusPlans);
   if (!product) return { ok: false, fields: { option: "pickOption" } };
   const optionIds = product.options.map((option) => option.id);
   const fields: Partial<Record<string, OrderErrorCode>> = validateOrder(product.delivery, optionIds, input);

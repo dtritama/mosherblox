@@ -1,6 +1,17 @@
 "use client";
 
-import { Check, ImageUp, Loader2, Plus, RotateCcw, ScanLine, Trash2, TriangleAlert } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ImageUp,
+  Loader2,
+  Plus,
+  RotateCcw,
+  ScanLine,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useId, useState, type ReactNode } from "react";
 
@@ -12,12 +23,22 @@ import { robuxConfig, type RobuxMethodId, type RobuxRateTier } from "@/data/robu
 import { formatIDR, formatNumber, interpolate } from "@/i18n/format";
 import { parseQris, type QrisInfo } from "@/lib/qris";
 import { calculateRobuxPrice, type RobuxRates } from "@/lib/robux-pricing";
-import { SETTING_LIMITS, validateTiers, type QrisSetting, type SiteSettings, type SoldOut } from "@/lib/settings";
+import {
+  parsePlusPlans,
+  SETTING_LIMITS,
+  validateTiers,
+  type PlusPlanError,
+  type QrisSetting,
+  type SiteSettings,
+  type SoldOut,
+} from "@/lib/settings";
+import type { ProductOption } from "@/types";
 import { cn } from "@/lib/utils";
 import {
   resetSettingAction,
   saveClosedMessageAction,
   saveExpiryAction,
+  savePlusPlansAction,
   saveQrisAction,
   saveRobuxRatesAction,
   saveRobuxStockAction,
@@ -280,6 +301,226 @@ export function RobuxRatesForm({ initial }: { initial: RobuxRates }) {
       </div>
       <SaveRow state={state} pending={pending} disabled={hasError} />
     </form>
+  );
+}
+
+/* -------------------------------------------- Roblox Plus plans -------------------------------------------- */
+
+interface PlanDraft {
+  /** React key only (a saved plan's id, or a temporary one for a new row). */
+  key: string;
+  /** Saved plan id, kept so orders and links keep pointing at it. Empty for a new plan. */
+  id: string;
+  nameId: string;
+  nameEn: string;
+  price: string;
+  originalPrice: string;
+}
+
+let nextPlanKey = 0;
+
+const toPlanDraft = (plan: ProductOption): PlanDraft => ({
+  key: plan.id,
+  id: plan.id,
+  nameId: plan.label.id,
+  nameEn: plan.label.en === plan.label.id ? "" : plan.label.en,
+  price: String(plan.price),
+  originalPrice: plan.originalPrice ? String(plan.originalPrice) : "",
+});
+
+const toPlanPayload = (plans: PlanDraft[]) =>
+  plans.map((plan) => ({
+    id: plan.id || undefined,
+    label: { id: plan.nameId, en: plan.nameEn },
+    price: plan.price,
+    originalPrice: plan.originalPrice,
+  }));
+
+/** Roblox Plus plans: name (id / en), price and an optional crossed-out price (= shown as a flash deal). */
+export function PlusPlansForm({ initial }: { initial: ProductOption[] }) {
+  const [state, action, pending] = useActionState<SettingsState, FormData>(savePlusPlansAction, {});
+  useRefreshOnSave(state);
+  const id = useId();
+  const [plans, setPlans] = useState<PlanDraft[]>(() => initial.map(toPlanDraft));
+  const tp = t.plus;
+
+  const parsed = parsePlusPlans(toPlanPayload(plans));
+  const issues = parsed.ok ? [] : parsed.issues;
+  const errorsFor = (index: number) => {
+    const found = new Set<PlusPlanError>(issues.filter((issue) => issue.index === index).map((issue) => issue.error));
+    for (const issue of state.plusErrors ?? []) if (issue.index === index) found.add(issue.error);
+    return found;
+  };
+  const countError = plans.length < 1 || plans.length > SETTING_LIMITS.plusPlansMax;
+
+  const edit = (index: number, patch: Partial<PlanDraft>) =>
+    setPlans((prev) => prev.map((plan, i) => (i === index ? { ...plan, ...patch } : plan)));
+  const digits = (raw: string) => raw.replace(/\D/g, "").slice(0, 9);
+  const move = (index: number, by: -1 | 1) =>
+    setPlans((prev) => {
+      const next = [...prev];
+      const [plan] = next.splice(index, 1);
+      next.splice(index + by, 0, plan);
+      return next;
+    });
+  const add = () =>
+    setPlans((prev) => [
+      ...prev,
+      { key: `new-${++nextPlanKey}`, id: "", nameId: "", nameEn: "", price: "", originalPrice: "" },
+    ]);
+
+  const iconButton =
+    "grid size-11 shrink-0 place-items-center rounded-xl text-ink-500 transition-colors hover:bg-brand-50 hover:text-ink-900 disabled:opacity-30 disabled:hover:bg-transparent";
+
+  return (
+    <form action={action}>
+      <input type="hidden" name="plans" value={JSON.stringify(toPlanPayload(plans))} />
+      <ol className="grid gap-3">
+        {plans.map((plan, index) => {
+          const errors = errorsFor(index);
+          const n = String(index + 1);
+          const field = (name: string) => `${id}-${plan.key}-${name}`;
+          const price = Number(plan.price);
+          const original = Number(plan.originalPrice);
+          return (
+            <li key={plan.key} className="rounded-2xl border border-brand-100 p-4">
+              <div className="flex items-center gap-1">
+                <p className="mr-auto text-sm font-bold text-ink-900">{interpolate(tp.plan, { n })}</p>
+                <button
+                  type="button"
+                  onClick={() => move(index, -1)}
+                  disabled={index === 0}
+                  aria-label={interpolate(tp.moveUp, { n })}
+                  className={iconButton}
+                >
+                  <ArrowUp className="size-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => move(index, 1)}
+                  disabled={index === plans.length - 1}
+                  aria-label={interpolate(tp.moveDown, { n })}
+                  className={iconButton}
+                >
+                  <ArrowDown className="size-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPlans((prev) => prev.filter((_, i) => i !== index))}
+                  disabled={plans.length <= 1}
+                  aria-label={interpolate(tp.remove, { n })}
+                  className={cn(iconButton, "hover:bg-blush-50 hover:text-blush-700")}
+                >
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <PlanField
+                  id={field("name-id")}
+                  label={tp.nameId}
+                  error={errors.has("name") ? tp.errors.name : undefined}
+                >
+                  <input
+                    id={field("name-id")}
+                    value={plan.nameId}
+                    maxLength={SETTING_LIMITS.plusNameMax}
+                    onChange={(event) => edit(index, { nameId: event.target.value })}
+                    aria-invalid={errors.has("name") || undefined}
+                    className={cn(numberInput, errors.has("name") ? "border-blush-300" : "border-brand-100")}
+                  />
+                </PlanField>
+                <PlanField id={field("name-en")} label={tp.nameEn}>
+                  <input
+                    id={field("name-en")}
+                    value={plan.nameEn}
+                    maxLength={SETTING_LIMITS.plusNameMax}
+                    placeholder={plan.nameId}
+                    onChange={(event) => edit(index, { nameEn: event.target.value })}
+                    className={cn(numberInput, "border-brand-100")}
+                  />
+                </PlanField>
+                <PlanField
+                  id={field("price")}
+                  label={tp.price}
+                  error={errors.has("price") ? tp.errors.price : undefined}
+                >
+                  <div className="relative">
+                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-ink-500">
+                      Rp
+                    </span>
+                    <input
+                      id={field("price")}
+                      inputMode="numeric"
+                      value={plan.price}
+                      onChange={(event) => edit(index, { price: digits(event.target.value) })}
+                      aria-invalid={errors.has("price") || undefined}
+                      className={cn(numberInput, "pl-9", errors.has("price") ? "border-blush-300" : "border-brand-100")}
+                    />
+                  </div>
+                </PlanField>
+                <PlanField
+                  id={field("original")}
+                  label={tp.originalPrice}
+                  error={errors.has("originalPrice") ? tp.errors.originalPrice : undefined}
+                >
+                  <div className="relative">
+                    <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-sm text-ink-500">
+                      Rp
+                    </span>
+                    <input
+                      id={field("original")}
+                      inputMode="numeric"
+                      value={plan.originalPrice}
+                      onChange={(event) => edit(index, { originalPrice: digits(event.target.value) })}
+                      aria-invalid={errors.has("originalPrice") || undefined}
+                      className={cn(
+                        numberInput,
+                        "pl-9",
+                        errors.has("originalPrice") ? "border-blush-300" : "border-brand-100",
+                      )}
+                    />
+                  </div>
+                </PlanField>
+              </div>
+              {price > 0 ? (
+                <p className="mt-3 text-xs text-ink-500">
+                  {original > price ? <s className="mr-1.5">{formatIDR(original)}</s> : null}
+                  <span className="font-bold text-ink-900 tabular-nums">{formatIDR(price)}</span>
+                </p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ol>
+      {plans.length < SETTING_LIMITS.plusPlansMax ? (
+        <button
+          type="button"
+          onClick={add}
+          className="mt-2 inline-flex h-11 items-center gap-1.5 rounded-xl px-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          {tp.add}
+        </button>
+      ) : null}
+      {countError ? (
+        <p role="alert" className="mt-2 text-sm text-blush-800">
+          {tp.errors.count}
+        </p>
+      ) : null}
+      <SaveRow state={state} pending={pending} disabled={issues.length > 0} />
+    </form>
+  );
+}
+
+function PlanField({ id, label, error, children }: { id: string; label: string; error?: string; children: ReactNode }) {
+  return (
+    <div className="grid min-w-0 content-start gap-1.5">
+      <label htmlFor={id} className="text-xs font-medium text-ink-500">
+        {label}
+      </label>
+      {children}
+      {error ? <p className="text-xs text-blush-800">{error}</p> : null}
+    </div>
   );
 }
 

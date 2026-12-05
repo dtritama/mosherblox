@@ -9,7 +9,7 @@ import { defaultContact, type ContactContent } from "@/lib/site-content";
 import type { PublicStats } from "@/server/stats";
 
 /** The admin-editable values the shop's client components need (prices, QRIS). */
-export type StoreSettings = Pick<SiteSettings, "robuxRates" | "qris" | "soldOut" | "robuxStock" | "storeOpen" | "closedMessage"> & {
+export type StoreSettings = Pick<SiteSettings, "robuxRates" | "qris" | "soldOut" | "robuxStock" | "storeOpen" | "closedMessage" | "plusPlans"> & {
   stats: PublicStats;
   contact: ContactContent;
   /** Transfer accounts offered next to the QRIS (names and logos only). */
@@ -25,6 +25,7 @@ const SettingsContext = createContext<StoreSettings>({
   robuxStock: defaultSettings.robuxStock,
   storeOpen: defaultSettings.storeOpen,
   closedMessage: defaultSettings.closedMessage,
+  plusPlans: defaultSettings.plusPlans,
   stats: { sendUsernameCompleted: null, robuxSold: null },
   contact: defaultContact,
   paymentOptions: [],
