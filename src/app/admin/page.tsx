@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ImageIcon, Search, ShieldAlert, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon, Search, ShieldAlert, Users, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
@@ -7,13 +7,7 @@ import { adminCopy } from "@/app/admin/copy";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ExportOrders } from "@/components/admin/export-orders";
 import { LiveOrders } from "@/components/admin/live-orders";
-import {
-  formatAdminDate,
-  formatWhatsapp,
-  GroupBadge,
-  PreorderBadge,
-  StatusBadge,
-} from "@/components/admin/status-badge";
+import { formatAdminDate, formatWhatsapp, PreorderBadge, StatusBadge } from "@/components/admin/status-badge";
 import { formatIDR, interpolate } from "@/i18n/format";
 import { cn } from "@/lib/utils";
 import {
@@ -59,7 +53,10 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/admin">["sea
 
   // Before the list: a change in between is then picked up by the next check, never missed.
   const version = await getOrdersVersion();
-  const [{ items, total, pages }, counts] = await Promise.all([listOrders({ filter, q, page }), countByFilter()]);
+  const [{ items, total, pages, groupSizes }, counts] = await Promise.all([
+    listOrders({ filter, q, page }),
+    countByFilter(),
+  ]);
 
   return (
     <AdminShell admin={admin} current="orders">
@@ -150,8 +147,8 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/admin">["sea
           </p>
         ) : (
           <>
-            <OrderTable items={items} />
-            <OrderCards items={items} />
+            <OrderTable items={items} groupSizes={groupSizes} />
+            <OrderCards items={items} groupSizes={groupSizes} />
           </>
         )}
       </section>
@@ -207,8 +204,69 @@ function PaymentFlags({ item }: { item: AdminOrderListItem }) {
   );
 }
 
+/** One row per order, except orders bought together: those become one block with the group's total. */
+type Entry =
+  | { kind: "order"; item: AdminOrderListItem }
+  | { kind: "group"; id: string; total: number; size: number; members: AdminOrderListItem[] };
+
+function toEntries(items: AdminOrderListItem[], groupSizes: Record<string, number>): Entry[] {
+  const entries: Entry[] = [];
+  const groups = new Map<string, Extract<Entry, { kind: "group" }>>();
+  for (const item of items) {
+    if (!item.groupId) {
+      entries.push({ kind: "order", item });
+      continue;
+    }
+    let group = groups.get(item.groupId);
+    if (!group) {
+      group = { kind: "group", id: item.groupId, total: 0, size: 0, members: [] };
+      groups.set(item.groupId, group);
+      entries.push(group);
+    }
+    group.members.push(item);
+  }
+  for (const group of groups.values()) {
+    // The lead first, then the others in the order they came.
+    group.members.sort((a, b) => Number(b.id === group.id) - Number(a.id === group.id));
+    group.total =
+      group.members.find((m) => m.groupTotal !== null)?.groupTotal ??
+      group.members.reduce((sum, m) => sum + m.total, 0);
+    group.size = Math.max(groupSizes[group.id] ?? 0, group.members.length);
+  }
+  return entries;
+}
+
+/** "Grup · 3 akun" + the lead's ID, and a hint when this list shows only some of them. */
+function GroupHeading({ group }: { group: Extract<Entry, { kind: "group" }> }) {
+  const g = adminCopy.group;
+  return (
+    <div className="min-w-0">
+      <p className="flex items-center gap-1.5 font-bold text-sky-900 dark:text-sky-200">
+        <Users className="size-4 shrink-0" aria-hidden="true" />
+        {interpolate(g.listTitle, { count: group.size })}
+      </p>
+      <p className="mt-0.5 text-xs text-ink-500">
+        {g.listLead}{" "}
+        <Link
+          href={`/admin/orders/${group.id}`}
+          className="font-mono font-semibold text-ink-900 underline decoration-sky-300 decoration-2 underline-offset-2 hover:decoration-sky-500"
+        >
+          {group.id}
+        </Link>
+        {group.members.length < group.size
+          ? ` · ${interpolate(g.listPartial, { shown: group.members.length, count: group.size })}`
+          : null}
+      </p>
+    </div>
+  );
+}
+
+/** "Saya sudah bayar" is one claim for the whole group: show it once, on the group. */
+const groupClaim = (members: AdminOrderListItem[]) =>
+  members.find((m) => m.status === "pending" && m.paymentStatus === "submitted");
+
 /** Desktop: a real table. Each ID links to the order. */
-function OrderTable({ items }: { items: AdminOrderListItem[] }) {
+function OrderTable({ items, groupSizes }: { items: AdminOrderListItem[]; groupSizes: Record<string, number> }) {
   const c = t.columns;
   return (
     <div className="hidden overflow-hidden rounded-[1.75rem] border border-brand-100 bg-white md:block">
@@ -235,78 +293,174 @@ function OrderTable({ items }: { items: AdminOrderListItem[] }) {
             </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-brand-100">
-          {items.map((item) => (
-            <tr key={item.id} className="transition-colors hover:bg-brand-50/50">
-              <td className="px-5 py-3">
-                <Link
-                  href={`/admin/orders/${item.id}`}
-                  className="font-mono font-bold tracking-wide text-ink-900 underline decoration-brand-300 decoration-2 underline-offset-4 hover:decoration-brand-500"
-                >
-                  {item.id}
-                </Link>
-              </td>
-              <td className="px-3 py-3 whitespace-nowrap text-ink-500">{formatAdminDate(item.createdAt)}</td>
-              <td className="px-3 py-3">
-                <span className="font-medium text-ink-900">{item.item}</span>
-                <span className="block text-xs text-ink-500">{item.productName}</span>
-              </td>
-              <td className="px-3 py-3">
-                <span className="text-ink-900">{item.account}</span>
-                <span className="block text-xs text-ink-500">{formatWhatsapp(item.whatsapp)}</span>
-              </td>
-              <td className="px-3 py-3 text-right font-semibold whitespace-nowrap text-ink-900 tabular-nums">
-                {formatIDR(item.total)}
-              </td>
-              <td className="px-5 py-3">
-                <div className="flex flex-col items-start gap-1">
-                  <StatusBadge status={item.status} />
-                  {item.isPreorder ? <PreorderBadge /> : null}
-                  {item.groupId ? <GroupBadge groupId={item.groupId} /> : null}
-                  <PaymentFlags item={item} />
-                </div>
-              </td>
-            </tr>
-          ))}
-        </tbody>
+        {toEntries(items, groupSizes).map((entry) =>
+          entry.kind === "order" ? (
+            <tbody key={entry.item.id} className="border-t border-brand-100 first-of-type:border-t-0">
+              <OrderRow item={entry.item} />
+            </tbody>
+          ) : (
+            <tbody
+              key={entry.id}
+              className="border-t border-brand-100 first-of-type:border-t-0"
+              aria-label={interpolate(adminCopy.group.listTitle, { count: entry.size })}
+            >
+              <tr className="bg-sky-50/70 dark:bg-sky-400/10">
+                <td colSpan={4} className="px-5 py-3">
+                  <GroupHeading group={entry} />
+                </td>
+                <td className="px-3 py-3 text-right whitespace-nowrap">
+                  <span className="block text-xs text-ink-500">{adminCopy.group.listTotal}</span>
+                  <span className="text-base font-bold text-ink-900 tabular-nums">{formatIDR(entry.total)}</span>
+                </td>
+                <td className="px-5 py-3">
+                  {groupClaim(entry.members) ? <PaymentFlags item={groupClaim(entry.members)!} /> : null}
+                </td>
+              </tr>
+              {entry.members.map((item) => (
+                <OrderRow key={item.id} item={item} member />
+              ))}
+            </tbody>
+          ),
+        )}
       </table>
     </div>
   );
 }
 
-/** Phone: one card per order, the whole card is the link. */
-function OrderCards({ items }: { items: AdminOrderListItem[] }) {
+function OrderRow({ item, member = false }: { item: AdminOrderListItem; member?: boolean }) {
+  return (
+    <tr
+      className={cn(
+        "transition-colors hover:bg-brand-50/50",
+        member && "border-t border-sky-100 dark:border-sky-400/15",
+      )}
+    >
+      <td className={cn("px-5 py-3", member && "border-l-4 border-sky-300 pl-4 dark:border-sky-400/60")}>
+        <Link
+          href={`/admin/orders/${item.id}`}
+          className="font-mono font-bold tracking-wide text-ink-900 underline decoration-brand-300 decoration-2 underline-offset-4 hover:decoration-brand-500"
+        >
+          {item.id}
+        </Link>
+      </td>
+      <td className="px-3 py-3 whitespace-nowrap text-ink-500">{formatAdminDate(item.createdAt)}</td>
+      <td className="px-3 py-3">
+        <span className="font-medium text-ink-900">{item.item}</span>
+        <span className="block text-xs text-ink-500">{item.productName}</span>
+      </td>
+      <td className="px-3 py-3">
+        <span className="text-ink-900">{item.account}</span>
+        <span className="block text-xs text-ink-500">{formatWhatsapp(item.whatsapp)}</span>
+      </td>
+      <td className="px-3 py-3 text-right whitespace-nowrap tabular-nums">
+        {member ? (
+          <>
+            <span className="sr-only">{adminCopy.group.listPart}: </span>
+            <span className="text-ink-500">{formatIDR(item.total)}</span>
+          </>
+        ) : (
+          <span className="font-semibold text-ink-900">{formatIDR(item.total)}</span>
+        )}
+      </td>
+      <td className="px-5 py-3">
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge status={item.status} />
+          {item.isPreorder ? <PreorderBadge /> : null}
+          {member ? null : <PaymentFlags item={item} />}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+/** Phone: one card per order (the whole card is the link); a group is one card holding its orders. */
+function OrderCards({ items, groupSizes }: { items: AdminOrderListItem[]; groupSizes: Record<string, number> }) {
   return (
     <ul className="grid gap-3 md:hidden">
-      {items.map((item) => (
-        <li key={item.id}>
-          <Link
-            href={`/admin/orders/${item.id}`}
-            className="block rounded-2xl border border-brand-100 bg-white p-4 transition-[transform,border-color] hover:-translate-y-0.5 hover:border-brand-300"
+      {toEntries(items, groupSizes).map((entry) =>
+        entry.kind === "order" ? (
+          <li key={entry.item.id}>
+            <OrderCard item={entry.item} className="rounded-2xl border border-brand-100" />
+          </li>
+        ) : (
+          <li
+            key={entry.id}
+            className="overflow-hidden rounded-2xl border border-sky-200 bg-white dark:border-sky-400/30"
           >
-            <div className="flex items-start justify-between gap-2">
-              <span className="font-mono font-bold tracking-wide text-ink-900">{item.id}</span>
-              <span className="flex flex-col items-end gap-1">
-                <StatusBadge status={item.status} />
-                {item.isPreorder ? <PreorderBadge /> : null}
-                {item.groupId ? <GroupBadge groupId={item.groupId} /> : null}
-              </span>
+            <div className="bg-sky-50/70 px-4 py-3 dark:bg-sky-400/10">
+              <div className="flex items-start justify-between gap-3">
+                <GroupHeading group={entry} />
+                <div className="shrink-0 text-right">
+                  <span className="block text-xs text-ink-500">{adminCopy.group.listTotal}</span>
+                  <span className="font-bold text-ink-900 tabular-nums">{formatIDR(entry.total)}</span>
+                </div>
+              </div>
+              {groupClaim(entry.members) ? (
+                <div className="mt-2">
+                  <PaymentFlags item={groupClaim(entry.members)!} />
+                </div>
+              ) : null}
             </div>
-            <p className="mt-2 text-sm font-medium text-ink-900">{item.item}</p>
-            <p className="text-xs text-ink-500">
-              {item.account} · {formatWhatsapp(item.whatsapp)}
-            </p>
-            <div className="mt-3 flex items-end justify-between gap-2">
-              <span className="text-xs text-ink-500">{formatAdminDate(item.createdAt)}</span>
-              <span className="font-bold text-ink-900 tabular-nums">{formatIDR(item.total)}</span>
-            </div>
-            <div className="mt-2 empty:hidden">
-              <PaymentFlags item={item} />
-            </div>
-          </Link>
-        </li>
-      ))}
+            <ul className="divide-y divide-sky-100 dark:divide-sky-400/15">
+              {entry.members.map((item) => (
+                <li key={item.id}>
+                  <OrderCard item={item} member />
+                </li>
+              ))}
+            </ul>
+          </li>
+        ),
+      )}
     </ul>
+  );
+}
+
+function OrderCard({
+  item,
+  member = false,
+  className,
+}: {
+  item: AdminOrderListItem;
+  member?: boolean;
+  className?: string;
+}) {
+  return (
+    <Link
+      href={`/admin/orders/${item.id}`}
+      className={cn(
+        "block bg-white p-4 transition-[transform,border-color,background-color]",
+        member ? "hover:bg-brand-50/50" : "hover:-translate-y-0.5 hover:border-brand-300",
+        className,
+      )}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <span className="font-mono font-bold tracking-wide text-ink-900">{item.id}</span>
+        <span className="flex flex-col items-end gap-1">
+          <StatusBadge status={item.status} />
+          {item.isPreorder ? <PreorderBadge /> : null}
+        </span>
+      </div>
+      <p className="mt-2 text-sm font-medium text-ink-900">{item.item}</p>
+      <p className="text-xs text-ink-500">
+        {item.account} · {formatWhatsapp(item.whatsapp)}
+      </p>
+      <div className="mt-3 flex items-end justify-between gap-2">
+        <span className="text-xs text-ink-500">{formatAdminDate(item.createdAt)}</span>
+        {member ? (
+          <span className="text-sm text-ink-500 tabular-nums">
+            <span className="sr-only">{adminCopy.group.listPart}: </span>
+            {formatIDR(item.total)}
+          </span>
+        ) : (
+          <span className="font-bold text-ink-900 tabular-nums">{formatIDR(item.total)}</span>
+        )}
+      </div>
+      {member ? null : (
+        <div className="mt-2 empty:hidden">
+          <PaymentFlags item={item} />
+        </div>
+      )}
+    </Link>
   );
 }
 

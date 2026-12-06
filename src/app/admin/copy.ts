@@ -634,6 +634,12 @@ export const adminCopy = {
     together: "Pesanan grup: semua {count} akun yang masih menunggu ikut ditandai.",
     lead: "utama",
     current: "pesanan ini",
+    /** Order list: one block per group. */
+    listTitle: "Grup · {count} akun",
+    listPartial: "{shown} dari {count} akun tampil di sini",
+    listLead: "ID utama",
+    listTotal: "Total bayar grup",
+    listPart: "Bagian akun ini",
   },
   send: {
     /** Order page, next to the Robux amount: opens "Send Robux" for the buyer in the Roblox app. */

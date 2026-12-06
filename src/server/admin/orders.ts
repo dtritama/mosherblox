@@ -48,6 +48,8 @@ export interface AdminOrderListItem {
   isPreorder: boolean;
   /** Bought together with other accounts (one payment): the lead order's ID. */
   groupId: string | null;
+  /** What the buyer pays once for the whole group (same on every member). */
+  groupTotal: number | null;
 }
 
 /** Latest payment per order (one row per order). */
@@ -67,10 +69,7 @@ function latestPayments() {
 function openPreorders(lp: ReturnType<typeof latestPayments>) {
   return and(
     eq(orders.isPreorder, true),
-    or(
-      inArray(orders.status, ["paid", "processing"]),
-      and(eq(orders.status, "pending"), eq(lp.status, "submitted")),
-    ),
+    or(inArray(orders.status, ["paid", "processing"]), and(eq(orders.status, "pending"), eq(lp.status, "submitted"))),
   );
 }
 
@@ -125,8 +124,21 @@ export async function listOrders({ filter, q, page }: { filter: AdminFilter; q: 
     hasProof: Boolean(proofPath),
     isPreorder: order.isPreorder,
     groupId: order.groupId,
+    groupTotal: order.groupTotal,
   }));
-  return { items, total, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)) };
+
+  // How many accounts each group on this page has in all (a filter or page may show only some).
+  const groupIds = [...new Set(items.flatMap((item) => (item.groupId ? [item.groupId] : [])))];
+  const groupSizes: Record<string, number> = {};
+  if (groupIds.length) {
+    const sizes = await db
+      .select({ groupId: orders.groupId, n: count() })
+      .from(orders)
+      .where(inArray(orders.groupId, groupIds))
+      .groupBy(orders.groupId);
+    for (const row of sizes) if (row.groupId) groupSizes[row.groupId] = row.n;
+  }
+  return { items, total, pages: Math.max(1, Math.ceil(total / PAGE_SIZE)), groupSizes };
 }
 
 /** Every order for the CSV export, newest first, with its latest payment. */
