@@ -220,6 +220,11 @@ function GroupCard({ order, group }: { order: AdminOrderDetail; group: NonNullab
             </li>
           );
         })}
+        {/* What the buyer paid once for all of them (the lead carries the fee + unique code). */}
+        <li className="flex items-center justify-between gap-3 rounded-b-2xl bg-brand-50/80 px-4 py-3">
+          <span className="text-sm font-semibold text-ink-700">{g.listTotal}</span>
+          <span className="text-base font-bold text-ink-900 tabular-nums">{formatIDR(group.total)}</span>
+        </li>
       </ul>
     </Card>
   );
