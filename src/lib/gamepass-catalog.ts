@@ -36,6 +36,12 @@ export const PRODUCT_ICONS = [
 export const PRODUCT_TAGS = ["Hot", "New", "Promo", "Best value"] as const satisfies readonly ProductTag[];
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** Uploaded game pictures: a random UUID + image extension (as the server names them). */
+export const GAMEPASS_IMAGE_FILE = /^[0-9a-f-]{36}\.(jpg|png|webp)$/;
+
+/** Where the browser loads an uploaded game picture from. */
+export const gamepassImageUrl = (file: string) => `/games/${file}`;
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** "Pet Simulator 99!" → "pet-simulator-99" (for a new game's URL). */
@@ -103,6 +109,7 @@ export function parseGamepassCatalog(
       ? (g.icon as ProductIcon)
       : "sparkles";
     const tag = PRODUCT_TAGS.includes(g.tag as ProductTag) ? (g.tag as ProductTag) : undefined;
+    const image = typeof g.image === "string" && GAMEPASS_IMAGE_FILE.test(g.image) ? g.image : undefined;
 
     if (!name) issues.push({ error: "gameName", game: gi });
     if (!SLUG.test(slug)) issues.push({ error: "slug", game: gi });
@@ -144,6 +151,7 @@ export function parseGamepassCatalog(
       slug,
       name,
       icon,
+      ...(image ? { image } : {}),
       accent: [String(accent[0]).toLowerCase(), String(accent[1]).toLowerCase()] as const,
       ...(tag ? { tag } : {}),
       description: { id: descId, en: descEn || descId },

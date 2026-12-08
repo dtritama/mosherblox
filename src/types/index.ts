@@ -37,6 +37,8 @@ export interface Product {
   subtitle: LocalizedText;
   category: ProductCategory;
   icon: ProductIcon;
+  /** Own picture (URL), shown instead of the icon art. Gamepass games only (admin upload). */
+  image?: string;
   /** Gradient stops for the generated cover art. */
   accent: readonly [from: string, to: string];
   tag?: ProductTag;

@@ -1,5 +1,6 @@
 import { gamepassGames, type GamepassGame } from "@/data/gamepasses";
 import { PLUS_SLUG, products } from "@/data/products";
+import { gamepassImageUrl } from "@/lib/gamepass-catalog";
 import type { Locale } from "@/i18n/config";
 import type { Product, ProductCategory, ProductOption } from "@/types";
 import { normalize } from "@/lib/utils";
@@ -17,6 +18,7 @@ function gamepassGameToProduct(game: GamepassGame): Product {
     subtitle: game.description,
     category: "gamepass",
     icon: game.icon,
+    ...(game.image ? { image: gamepassImageUrl(game.image) } : {}),
     accent: game.accent,
     tag: game.tag,
     delivery: "gift",

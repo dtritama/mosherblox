@@ -45,6 +45,7 @@ export const ProductCard = memo(function ProductCard({
     >
       <ProductArt
         icon={product.icon}
+        image={product.image}
         accent={product.accent}
         className={cn("grid aspect-[16/10] w-full place-items-center lg:aspect-[2/1]", isSoldOut && "grayscale dark:brightness-50")}
         iconClassName="relative size-12 text-snow drop-shadow-md transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-6 sm:size-14"

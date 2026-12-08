@@ -11,6 +11,7 @@ import { formatIDR, formatNumber, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
 import { GAMEPASS_SLUG_PREFIX, getGamepassGame } from "@/lib/catalog";
 import { discountPercent } from "@/lib/utils";
+import { gamepassImageUrl } from "@/lib/gamepass-catalog";
 import { RobuxIcon } from "@/components/ui/robux-icon";
 
 /** Anchor id of a game's gamepass list (the game grid links to it). */
@@ -37,6 +38,7 @@ export function GamepassList({ slug }: { slug: string }) {
       <div className="flex flex-col gap-4 rounded-[2rem] border border-brand-100 bg-linear-to-br from-brand-50 via-white to-white p-5 sm:flex-row sm:items-center sm:p-6">
         <ProductArt
           icon={game.icon}
+          image={game.image ? gamepassImageUrl(game.image) : undefined}
           accent={game.accent}
           className="grid size-16 shrink-0 place-items-center rounded-2xl sm:size-20"
           iconClassName="relative size-8 text-snow drop-shadow-md sm:size-10"

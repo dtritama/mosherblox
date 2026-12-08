@@ -66,6 +66,7 @@ export function FlashSale() {
               >
                 <ProductArt
                   icon={product.icon}
+                  image={product.image}
                   accent={product.accent}
                   className="grid size-16 shrink-0 place-items-center rounded-2xl"
                   iconClassName="relative size-8 text-snow transition-transform duration-300 group-hover:scale-110"

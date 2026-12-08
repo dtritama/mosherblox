@@ -15,6 +15,7 @@ import { formatIDR, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
 import { filterGamepassGames, gamepassProductSlug, getGamepassStartingPrice } from "@/lib/catalog";
 import { cn } from "@/lib/utils";
+import { gamepassImageUrl } from "@/lib/gamepass-catalog";
 
 /**
  * Game picker. Each card links to /[lang]/gamepass/[game] (a static page), so the selection
@@ -82,6 +83,7 @@ export function GameGrid() {
                 >
                   <ProductArt
                     icon={game.icon}
+                    image={game.image ? gamepassImageUrl(game.image) : undefined}
                     accent={game.accent}
                     className={cn("grid aspect-[4/3] w-full place-items-center", isSoldOut && "grayscale dark:brightness-50")}
                     iconClassName="relative size-10 text-snow drop-shadow-md transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-6 sm:size-12"

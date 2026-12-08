@@ -23,6 +23,8 @@ export interface GamepassGame {
   slug: string;
   name: string;
   icon: ProductIcon;
+  /** Own picture uploaded in /admin/gamepasses (file name in UPLOAD_DIR/gamepass-images); shown instead of the icon. */
+  image?: string;
   accent: readonly [from: string, to: string];
   tag?: ProductTag;
   description: LocalizedText;

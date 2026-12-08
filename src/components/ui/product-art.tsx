@@ -2,6 +2,7 @@ import { Apple, Crown, Egg, Gem, Gift, House, Sparkles, Sprout, Sword, Target, t
 
 import { RobloxPlusIcon } from "@/components/ui/roblox-plus-icon";
 import { RobuxIcon } from "@/components/ui/robux-icon";
+import Image from "next/image";
 import type { ComponentType } from "react";
 
 import { cn } from "@/lib/utils";
@@ -27,18 +28,40 @@ export function ProductIcon({ name, ...props }: { name: ProductIconName } & Luci
   return <Icon aria-hidden="true" {...props} />;
 }
 
-/** Soft gradient cover art generated from the product's accent colours — no external images needed. */
+/**
+ * Soft gradient cover art generated from the product's accent colours — no external images needed.
+ * With `image` (a gamepass game's own picture, uploaded by the admin) the picture fills the frame instead.
+ */
 export function ProductArt({
   icon,
+  image,
   accent,
   className,
   iconClassName,
 }: {
   icon: ProductIconName;
+  image?: string;
   accent: readonly [string, string];
   className?: string;
   iconClassName?: string;
 }) {
+  if (image) {
+    return (
+      <div
+        className={cn("relative isolate overflow-hidden", className)}
+        style={{ backgroundImage: `linear-gradient(135deg, ${accent[0]}, ${accent[1]})` }}
+      >
+        {/* Already sized by the admin; served as is from /games/[file]. */}
+        <Image
+          src={image}
+          alt=""
+          fill
+          unoptimized
+          className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+        />
+      </div>
+    );
+  }
   return (
     <div
       className={cn("relative isolate overflow-hidden", className)}

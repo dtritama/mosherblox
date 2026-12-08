@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, ChevronDown, Plus, Star, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ImageUp, Loader2, Plus, Star, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -9,9 +9,11 @@ import { adminCopy } from "@/app/admin/copy";
 import { Button } from "@/components/ui/button";
 import { ProductArt, ProductIcon } from "@/components/ui/product-art";
 import type { GamepassGame } from "@/data/gamepasses";
+import { orderConfig } from "@/data/orders";
 import { interpolate } from "@/i18n/format";
 import {
   GAMEPASS_LIMITS,
+  gamepassImageUrl,
   parseGamepassCatalog,
   PRODUCT_ICONS,
   PRODUCT_TAGS,
@@ -20,7 +22,7 @@ import {
   type CatalogIssue,
 } from "@/lib/gamepass-catalog";
 import { cn } from "@/lib/utils";
-import { saveGamepassCatalogAction } from "@/server/admin/gamepass-actions";
+import { saveGamepassCatalogAction, uploadGamepassImageAction } from "@/server/admin/gamepass-actions";
 import type { ProductIcon as IconName, ProductTag } from "@/types";
 
 const t = adminCopy.gamepasses;
@@ -50,6 +52,8 @@ interface GameDraft {
   descriptionId: string;
   descriptionEn: string;
   icon: IconName;
+  /** Uploaded picture (file name), "" = use the icon. */
+  image: string;
   from: string;
   to: string;
   tag: ProductTag | "";
@@ -69,6 +73,7 @@ const toDraft = (game: GamepassGame): GameDraft => ({
   descriptionId: game.description.id,
   descriptionEn: game.description.en === game.description.id ? "" : game.description.en,
   icon: game.icon,
+  image: game.image ?? "",
   from: game.accent[0],
   to: game.accent[1],
   tag: game.tag ?? "",
@@ -98,6 +103,7 @@ const toPayload = (drafts: GameDraft[]) =>
     slug: game.slug,
     name: game.name,
     icon: game.icon,
+    image: game.image || undefined,
     accent: [game.from, game.to],
     tag: game.tag || undefined,
     description: { id: game.descriptionId, en: game.descriptionEn },
@@ -132,6 +138,9 @@ export function GamepassEditor({
   const [issues, setIssues] = useState<CatalogIssue[] | null>(null);
   const [message, setMessage] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [pending, startTransition] = useTransition();
+  /** Game whose picture is uploading, and an upload problem shown under that game's picture. */
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [imageError, setImageError] = useState<{ key: string; text: string } | null>(null);
 
   const dirty = JSON.stringify(toPayload(drafts)) !== JSON.stringify(toPayload(initial));
   // After a failed save, errors follow the edits (fixed fields clear at once).
@@ -177,6 +186,7 @@ export function GamepassEditor({
       descriptionId: "",
       descriptionEn: "",
       icon: "sparkles",
+      image: "",
       from: "#d9f6a6",
       to: "#86c92b",
       tag: "",
@@ -188,6 +198,25 @@ export function GamepassEditor({
     requestAnimationFrame(() =>
       document.getElementById(`game-${game.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" }),
     );
+  };
+
+  const uploadImage = async (key: string, file: File | undefined) => {
+    if (!file) return;
+    setImageError(null);
+    if (file.size > IMAGE_MAX_BYTES || !(orderConfig.proofTypes as readonly string[]).includes(file.type)) {
+      setImageError({ key, text: t.badImage });
+      return;
+    }
+    setUploading(key);
+    const formData = new FormData();
+    formData.set("image", file);
+    const result = await uploadGamepassImageAction(formData).catch(() => null);
+    setUploading(null);
+    if (!result?.ok) {
+      setImageError({ key, text: result ? t[result.error] : t.unavailable });
+      return;
+    }
+    editGame(key, { image: result.file });
   };
 
   const save = () => {
@@ -265,6 +294,7 @@ export function GamepassEditor({
                 >
                   <ProductArt
                     icon={game.icon}
+                    image={game.image ? gamepassImageUrl(game.image) : undefined}
                     accent={[game.from, game.to]}
                     className="grid size-12 shrink-0 place-items-center rounded-xl"
                     iconClassName="relative size-6 text-snow drop-shadow"
@@ -394,6 +424,44 @@ export function GamepassEditor({
                         />
                       )}
                     </Field>
+                  </div>
+
+                  <div>
+                    <p className="mb-1.5 text-sm font-medium text-ink-700">{t.fields.image}</p>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <ProductArt
+                        icon={game.icon}
+                        image={game.image ? gamepassImageUrl(game.image) : undefined}
+                        accent={[game.from, game.to]}
+                        className="grid size-20 shrink-0 place-items-center rounded-2xl border border-brand-100"
+                        iconClassName="relative size-9 text-snow drop-shadow"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <ImagePicker
+                          label={game.image ? t.fields.imageReplace : t.fields.imageUpload}
+                          busy={uploading === game.key}
+                          disabled={uploading !== null}
+                          onPick={(file) => void uploadImage(game.key, file)}
+                        />
+                        {game.image ? (
+                          <button
+                            type="button"
+                            onClick={() => editGame(game.key, { image: "" })}
+                            className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-ink-700 transition-colors hover:bg-blush-50 hover:text-blush-800 active:scale-[0.97]"
+                          >
+                            <X className="size-4" aria-hidden="true" />
+                            {t.fields.imageRemove}
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {imageError?.key === game.key ? (
+                      <p role="alert" className="mt-1.5 text-xs font-medium text-blush-700">
+                        {imageError.text}
+                      </p>
+                    ) : (
+                      <p className="mt-1.5 text-xs text-ink-500">{t.fields.imageHint}</p>
+                    )}
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
@@ -597,7 +665,7 @@ export function GamepassEditor({
               <Button variant="outline" onClick={discard} disabled={pending} className="max-sm:flex-1">
                 {t.discard}
               </Button>
-              <Button onClick={save} disabled={pending} className="max-sm:flex-1">
+              <Button onClick={save} disabled={pending || uploading !== null} className="max-sm:flex-1">
                 {pending ? t.saving : t.save}
               </Button>
             </div>
@@ -683,5 +751,48 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
         className="h-11 w-16 cursor-pointer rounded-xl border-2 border-brand-100 bg-white p-1"
       />
     </div>
+  );
+}
+
+const IMAGE_MAX_BYTES = orderConfig.proofMaxBytes;
+
+/** A real file input behind a button-looking label (keyboard focus shows on the label). */
+function ImagePicker({
+  label,
+  busy,
+  disabled,
+  onPick,
+}: {
+  label: string;
+  busy: boolean;
+  disabled: boolean;
+  onPick: (file: File | undefined) => void;
+}) {
+  const id = useId();
+  return (
+    <span className="relative inline-flex">
+      <input
+        id={id}
+        type="file"
+        accept={orderConfig.proofTypes.join(",")}
+        disabled={disabled}
+        onChange={(event) => {
+          onPick(event.target.files?.[0]);
+          event.target.value = ""; // the same file can be picked again
+        }}
+        className="peer sr-only"
+      />
+      <label
+        htmlFor={id}
+        className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl bg-brand-100 px-4 text-sm font-semibold text-brand-800 transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-brand-400 peer-focus-visible:ring-offset-2 peer-disabled:pointer-events-none peer-disabled:opacity-60 hover:bg-brand-200 active:scale-[0.97]"
+      >
+        {busy ? (
+          <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <ImageUp className="size-4" aria-hidden="true" />
+        )}
+        {busy ? t.fields.imageUploading : label}
+      </label>
+    </span>
   );
 }

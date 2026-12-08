@@ -4,6 +4,7 @@ import { updateTag } from "next/cache";
 import { parseGamepassCatalog, type CatalogIssue } from "@/lib/gamepass-catalog";
 import { requireAdmin } from "@/server/auth/admin";
 import { GAMEPASSES_TAG, getGamepassCatalogForEditor, saveGamepassCatalog } from "@/server/gamepasses";
+import { saveGamepassImage } from "@/server/payments/proof-storage";
 import { SETTINGS_TAG } from "@/server/settings";
 
 /** /admin/gamepasses: saves the whole list at once. Owner only (prices buyers pay). */
@@ -37,6 +38,23 @@ export async function saveGamepassCatalogAction(
     return { ok: true, updatedAt: saved.meta?.updatedAt ?? new Date().toISOString() };
   } catch (error) {
     console.error("[admin] gamepass catalog save failed", error);
+    return { ok: false, error: "unavailable" };
+  }
+}
+
+/** One game picture per call. It is used once the list is saved (the editor puts the file name in the game). */
+export async function uploadGamepassImageAction(
+  formData: FormData,
+): Promise<{ ok: true; file: string } | { ok: false; error: "forbidden" | "badImage" | "unavailable" }> {
+  const admin = await requireAdmin();
+  if (admin.role !== "owner") return { ok: false, error: "forbidden" };
+  const file = formData.get("image");
+  if (!(file instanceof File)) return { ok: false, error: "badImage" };
+  try {
+    const saved = await saveGamepassImage(file);
+    return saved.ok ? { ok: true, file: saved.file } : { ok: false, error: "badImage" };
+  } catch (error) {
+    console.error("[admin] gamepass image upload failed", error);
     return { ok: false, error: "unavailable" };
   }
 }

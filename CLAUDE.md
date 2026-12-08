@@ -95,7 +95,7 @@ Rules:
   `useStoreSettings().plusPlans` via `getShopProducts(plans)` / `getFlashDeals(plans)` / `getProductBySlug(slug, games, plans)`;
   `createPlusOrderAction` prices from the fresh setting.
 - **Gamepass catalog** (`/admin/gamepasses`, owner edits, staff view): games (name, slug, id/en description,
-  icon, two colours, tag) and their passes (name, Robux, price, original price, popular). Defaults =
+  icon or an uploaded picture (`UPLOAD_DIR/gamepass-images`, served by `app/games/[file]`, shown by `ProductArt image`), two colours, tag) and their passes (name, Robux, price, original price, popular). Defaults =
   `src/data/gamepasses.ts`; once saved, the whole list is one JSON row in `settings` (`catalog.gamepasses`).
   Shared validation `lib/gamepass-catalog.ts` (`parseGamepassCatalog`, also re-run on read), `server/gamepasses.ts`
   (`getGamepassCatalog()` cached, tag `gamepasses`; `getFreshGamepassCatalog()` for pricing / stock),

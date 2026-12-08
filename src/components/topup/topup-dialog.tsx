@@ -155,6 +155,7 @@ export function TopUpDialog({ product, initialOptionId, onClose }: TopUpDialogPr
         <div className="relative flex items-center gap-4 border-b border-brand-100 bg-linear-to-r from-brand-50 to-white p-4 sm:p-5">
           <ProductArt
             icon={product.icon}
+            image={product.image}
             accent={product.accent}
             className="grid size-14 shrink-0 place-items-center rounded-2xl"
             iconClassName="relative size-7 text-snow"

@@ -268,7 +268,7 @@ export const adminCopy = {
   gamepasses: {
     title: "Gamepass",
     description:
-      "Game dan gamepass yang dijual di halaman Gamepass. Ubah nama, harga, harga coret, deskripsi, ikon dan warnanya, lalu simpan. Stok habis tetap diatur di Pengaturan.",
+      "Game dan gamepass yang dijual di halaman Gamepass. Ubah nama, harga, harga coret, deskripsi, gambar atau ikon dan warnanya, lalu simpan. Stok habis tetap diatur di Pengaturan.",
     ownerOnly: "Hanya owner yang bisa mengubah daftar gamepass. Kamu bisa melihatnya saja.",
     lastSaved: "Terakhir disimpan {date} oleh {name}",
     neverSaved: "Belum pernah diubah: ini daftar bawaan toko.",
@@ -289,7 +289,14 @@ export const adminCopy = {
       descriptionId: "Deskripsi (Indonesia)",
       descriptionEn: "Deskripsi (English)",
       descriptionEnHint: "Kosong = pakai teks Indonesia.",
-      icon: "Ikon",
+      image: "Gambar game",
+      imageUpload: "Upload gambar",
+      imageReplace: "Ganti gambar",
+      imageRemove: "Hapus gambar",
+      imageUploading: "Mengupload…",
+      imageHint:
+        "Gambar persegi paling pas, misalnya ikon game dari Roblox. JPG, PNG atau WebP, maks. 4 MB. Tanpa gambar, toko memakai ikon di bawah.",
+      icon: "Ikon (dipakai kalau tanpa gambar)",
       colorFrom: "Warna 1",
       colorTo: "Warna 2",
       tag: "Label",
@@ -338,6 +345,7 @@ export const adminCopy = {
     stale: "Daftar ini baru saja diubah admin lain. Muat ulang halaman, lalu ulangi perubahanmu.",
     forbidden: "Hanya owner yang bisa menyimpan.",
     unavailable: "Belum bisa menyimpan. Coba lagi sebentar lagi.",
+    badImage: "Gambar ini tidak bisa dipakai. Pakai JPG, PNG atau WebP, maks. 4 MB.",
   },
   plusLogin: {
     title: "Login Roblox Plus",
