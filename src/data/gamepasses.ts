@@ -17,6 +17,8 @@ export interface Gamepass {
   /** When set, the pass is discounted and this is the price before discount. */
   originalPrice?: number;
   popular?: boolean;
+  /** Own picture uploaded in /admin/gamepasses (file name in UPLOAD_DIR/gamepass-images). */
+  image?: string;
 }
 
 export interface GamepassGame {

@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUp, Flame, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import Image from "next/image";
 
 import { useStoreSettings } from "@/components/providers/settings-provider";
 import { useTopUp } from "@/components/topup/topup-provider";
@@ -68,7 +69,20 @@ export function GamepassList({ slug }: { slug: string }) {
           <StaggerItem key={pass.id}>
             <article className="group relative flex h-full flex-col rounded-3xl border border-brand-100 bg-white p-5 shadow-sm transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-1 hover:border-brand-300 hover:shadow-xl hover:shadow-brand-300/25">
               <div className="flex items-start justify-between gap-3">
-                <h3 className="text-lg font-bold text-ink-900">{pass.name}</h3>
+                <div className="flex min-w-0 items-center gap-3">
+                  {pass.image ? (
+                    <span className="relative size-14 shrink-0 overflow-hidden rounded-2xl border border-brand-100 bg-brand-50">
+                      <Image
+                        src={gamepassImageUrl(pass.image)}
+                        alt=""
+                        fill
+                        unoptimized
+                        className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                      />
+                    </span>
+                  ) : null}
+                  <h3 className="min-w-0 text-lg font-bold text-ink-900">{pass.name}</h3>
+                </div>
                 <div className="flex shrink-0 gap-1.5">
                   {pass.originalPrice ? (
                     <span className="inline-flex items-center gap-0.5 rounded-full bg-blush-500 px-2 py-0.5 text-[11px] font-bold text-snow">

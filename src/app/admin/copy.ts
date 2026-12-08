@@ -293,6 +293,7 @@ export const adminCopy = {
       imageUpload: "Upload gambar",
       imageReplace: "Ganti gambar",
       imageRemove: "Hapus gambar",
+      passImageUpload: "Gambar gamepass (opsional)",
       imageUploading: "Mengupload…",
       imageHint:
         "Gambar persegi paling pas, misalnya ikon game dari Roblox. JPG, PNG atau WebP, maks. 4 MB. Tanpa gambar, toko memakai ikon di bawah.",

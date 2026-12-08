@@ -28,6 +28,7 @@ function gamepassGameToProduct(game: GamepassGame): Product {
       amount: pass.robux,
       price: pass.price,
       ...(pass.originalPrice ? { originalPrice: pass.originalPrice } : {}),
+      ...(pass.image ? { image: gamepassImageUrl(pass.image) } : {}),
     })),
   };
 }

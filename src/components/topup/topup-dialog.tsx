@@ -2,6 +2,7 @@
 
 import { AnimatePresence, m } from "motion/react";
 import { Lock, ShieldCheck, X, Zap } from "lucide-react";
+import Image from "next/image";
 import { useId, useMemo, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 
@@ -282,6 +283,11 @@ export function TopUpDialog({ product, initialOptionId, onClose }: TopUpDialogPr
                           {item.originalPrice ? (
                             <span className="absolute -top-2 right-2 rounded-full bg-blush-500 px-2 py-0.5 text-[10px] font-bold text-snow">
                               -{discountPercent(item.price, item.originalPrice)}%
+                            </span>
+                          ) : null}
+                          {item.image ? (
+                            <span className="relative mb-2 block size-10 overflow-hidden rounded-xl bg-brand-50">
+                              <Image src={item.image} alt="" fill unoptimized className="object-cover" />
                             </span>
                           ) : null}
                           <span className="block text-sm leading-tight font-semibold text-ink-900">

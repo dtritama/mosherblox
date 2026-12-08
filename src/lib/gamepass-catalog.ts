@@ -144,6 +144,7 @@ export function parseGamepassCatalog(
         price,
         ...(original !== null ? { originalPrice: original } : {}),
         ...(p.popular === true ? { popular: true } : {}),
+        ...(typeof p.image === "string" && GAMEPASS_IMAGE_FILE.test(p.image) ? { image: p.image } : {}),
       };
     });
 

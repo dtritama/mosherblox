@@ -28,6 +28,8 @@ export interface ProductOption {
   price: number;
   /** When set, the option is on flash sale and this is the price before discount. */
   originalPrice?: number;
+  /** Own picture (URL). Gamepasses only (admin upload). */
+  image?: string;
 }
 
 export interface Product {

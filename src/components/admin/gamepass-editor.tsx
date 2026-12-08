@@ -39,6 +39,8 @@ interface PassDraft {
   price: string;
   originalPrice: string;
   popular: boolean;
+  /** Uploaded picture (file name), "" = none. */
+  image: string;
 }
 
 interface GameDraft {
@@ -85,6 +87,7 @@ const toDraft = (game: GamepassGame): GameDraft => ({
     price: String(pass.price),
     originalPrice: pass.originalPrice ? String(pass.originalPrice) : "",
     popular: Boolean(pass.popular),
+    image: pass.image ?? "",
   })),
 });
 
@@ -96,6 +99,7 @@ const newPass = (): PassDraft => ({
   price: "",
   originalPrice: "",
   popular: false,
+  image: "",
 });
 
 const toPayload = (drafts: GameDraft[]) =>
@@ -114,6 +118,7 @@ const toPayload = (drafts: GameDraft[]) =>
       price: pass.price,
       originalPrice: pass.originalPrice || undefined,
       popular: pass.popular,
+      image: pass.image || undefined,
     })),
   }));
 
@@ -200,7 +205,8 @@ export function GamepassEditor({
     );
   };
 
-  const uploadImage = async (key: string, file: File | undefined) => {
+  /** `key`: the game or pass the picture is for (busy state + error placement); `apply` stores the file name. */
+  const uploadImage = async (key: string, file: File | undefined, apply: (image: string) => void) => {
     if (!file) return;
     setImageError(null);
     if (file.size > IMAGE_MAX_BYTES || !(orderConfig.proofTypes as readonly string[]).includes(file.type)) {
@@ -216,7 +222,7 @@ export function GamepassEditor({
       setImageError({ key, text: result ? t[result.error] : t.unavailable });
       return;
     }
-    editGame(key, { image: result.file });
+    apply(result.file);
   };
 
   const save = () => {
@@ -441,7 +447,7 @@ export function GamepassEditor({
                           label={game.image ? t.fields.imageReplace : t.fields.imageUpload}
                           busy={uploading === game.key}
                           disabled={uploading !== null}
-                          onPick={(file) => void uploadImage(game.key, file)}
+                          onPick={(file) => void uploadImage(game.key, file, (image) => editGame(game.key, { image }))}
                         />
                         {game.image ? (
                           <button
@@ -616,6 +622,42 @@ export function GamepassEditor({
                                 </button>
                               </div>
                             ) : null}
+                            <div className="col-span-2 lg:col-span-6">
+                              <div className="flex flex-wrap items-center gap-2">
+                                {pass.image ? (
+                                  // Admin preview: a plain <img> is enough.
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={gamepassImageUrl(pass.image)}
+                                    alt=""
+                                    className="size-11 shrink-0 rounded-xl border border-brand-100 bg-white object-cover"
+                                  />
+                                ) : null}
+                                <ImagePicker
+                                  label={pass.image ? t.fields.imageReplace : t.fields.passImageUpload}
+                                  busy={uploading === pass.key}
+                                  disabled={uploading !== null}
+                                  onPick={(file) =>
+                                    void uploadImage(pass.key, file, (image) => editPass(game.key, pass.key, { image }))
+                                  }
+                                />
+                                {pass.image ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => editPass(game.key, pass.key, { image: "" })}
+                                    className="inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-ink-700 transition-colors hover:bg-blush-50 hover:text-blush-800 active:scale-[0.97]"
+                                  >
+                                    <X className="size-4" aria-hidden="true" />
+                                    {t.fields.imageRemove}
+                                  </button>
+                                ) : null}
+                              </div>
+                              {imageError?.key === pass.key ? (
+                                <p role="alert" className="mt-1.5 text-xs font-medium text-blush-700">
+                                  {imageError.text}
+                                </p>
+                              ) : null}
+                            </div>
                           </li>
                         );
                       })}
