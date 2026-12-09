@@ -3,10 +3,12 @@ import { and, count, desc, eq, inArray, like, max, sql, sum, type SQL } from "dr
 import { cacheLife, cacheTag } from "next/cache";
 import { products } from "@/data/products";
 import { GAMEPASS_SLUG_PREFIX } from "@/lib/catalog";
+import type { ShopProduct } from "@/lib/shop-catalog";
 import type { Leaderboard, LeaderboardEntry } from "@/lib/leaderboard";
 import { maskUsername } from "@/lib/mask";
 import { getDb, schema } from "@/server/db";
 import { getAvatarUrls } from "@/server/roblox/users";
+import { getShopCatalog } from "@/server/shop";
 import { STATS_TAG } from "@/server/stats";
 
 /**
@@ -18,7 +20,12 @@ export { LEADERBOARD_CATEGORIES } from "@/lib/leaderboard";
 
 const { orders } = schema;
 const LIMIT = 10;
-const ITEM_SLUGS = products.filter((product) => product.category === "items").map((product) => product.slug);
+/** Game-item products: the ones the admin set now plus the built-in ones (older orders keep their slug). */
+const itemSlugs = (shop: readonly ShopProduct[]) => [
+  ...new Set(
+    [...products, ...shop].filter((product) => product.category === "items").map((product) => product.slug),
+  ),
+];
 
 async function top(filter: SQL, metric: "robux" | "orders") {
   const buyer = sql<string>`lower(${orders.account})`;
@@ -46,6 +53,7 @@ export async function getLeaderboard(): Promise<Leaderboard> {
   cacheLife("minutes");
   const empty: Leaderboard = { robux: [], gamepass: [], items: [] };
   try {
+    const ITEM_SLUGS = itemSlugs(await getShopCatalog());
     const [robux, gamepass, items] = await Promise.all([
       top(eq(orders.kind, "robux"), "robux"),
       top(and(eq(orders.kind, "product"), like(orders.productSlug, `${GAMEPASS_SLUG_PREFIX}%`))!, "orders"),

@@ -6,6 +6,7 @@ import { defaultSettings, type SiteSettings } from "@/lib/settings";
 import type { PaymentOption } from "@/lib/payment-methods";
 import { gamepassGames as defaultGamepassGames, type GamepassGame } from "@/data/gamepasses";
 import { defaultContact, type ContactContent } from "@/lib/site-content";
+import { defaultShopProducts, type ShopProduct } from "@/lib/shop-catalog";
 import type { PublicStats } from "@/server/stats";
 
 /** The admin-editable values the shop's client components need (prices, QRIS). */
@@ -16,6 +17,8 @@ export type StoreSettings = Pick<SiteSettings, "robuxRates" | "qris" | "soldOut"
   paymentOptions: PaymentOption[];
   /** Gamepass games + passes as the admin set them (/admin/gamepasses). */
   gamepassGames: readonly GamepassGame[];
+  /** Shop products (items, gift cards) as the admin set them (/admin/shop). */
+  shopProducts: readonly ShopProduct[];
 };
 
 const SettingsContext = createContext<StoreSettings>({
@@ -30,6 +33,7 @@ const SettingsContext = createContext<StoreSettings>({
   contact: defaultContact,
   paymentOptions: [],
   gamepassGames: defaultGamepassGames,
+  shopProducts: defaultShopProducts,
 });
 
 export function SettingsProvider({ value, children }: { value: StoreSettings; children: ReactNode }) {

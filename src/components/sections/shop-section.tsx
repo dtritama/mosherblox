@@ -23,11 +23,11 @@ export function ShopSection() {
   const [category, setCategory] = useState<ShopCategory>("all");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
-  const { plusPlans } = useStoreSettings();
+  const { plusPlans, shopProducts } = useStoreSettings();
 
   const visible = useMemo(
-    () => filterProducts(getShopProducts(plusPlans), category, deferredQuery, locale),
-    [plusPlans, category, deferredQuery, locale],
+    () => filterProducts(getShopProducts({ shop: shopProducts, plusPlans }), category, deferredQuery, locale),
+    [plusPlans, shopProducts, category, deferredQuery, locale],
   );
 
   return (

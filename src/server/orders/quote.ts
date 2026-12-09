@@ -5,10 +5,8 @@ import type { LocalizedText } from "@/i18n/config";
 import { en } from "@/i18n/dictionaries/en";
 import { id } from "@/i18n/dictionaries/id";
 import { formatNumber } from "@/i18n/format";
-import { getProductBySlug } from "@/lib/catalog";
-import type { GamepassGame } from "@/data/gamepasses";
+import { getProductBySlug, type CatalogSources } from "@/lib/catalog";
 import type { ProductOrderInput, RobuxOrderInput } from "@/lib/orders/types";
-import type { ProductOption } from "@/types";
 import { calculateRobuxPrice, type RobuxRates } from "@/lib/robux-pricing";
 import type { PayTo } from "@/lib/payment-methods";
 import type { CheckoutPayment } from "@/server/payment-methods";
@@ -80,14 +78,13 @@ export function quoteRobuxOrder(input: RobuxOrderInput, payment: CheckoutPayment
   };
 }
 
-/** `games` / `plusPlans`: the gamepass catalog and Roblox Plus plans in effect (admin edits, read fresh by the action). */
+/** `catalog`: gamepasses, shop products and Roblox Plus plans in effect (admin edits, read fresh by the action). */
 export function quoteProductOrder(
   input: ProductOrderInput,
   payment: CheckoutPayment | null,
-  games?: readonly GamepassGame[],
-  plusPlans?: readonly ProductOption[],
+  catalog?: CatalogSources,
 ): QuoteResult {
-  const product = getProductBySlug(input.productSlug, games, plusPlans);
+  const product = getProductBySlug(input.productSlug, catalog);
   if (!product) return { ok: false, fields: { option: "pickOption" } };
   const optionIds = product.options.map((option) => option.id);
   const fields: Partial<Record<string, OrderErrorCode>> = validateOrder(product.delivery, optionIds, input);

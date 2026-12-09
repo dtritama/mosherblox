@@ -4,6 +4,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { getDb, schema } from "@/server/db";
 import { getAllCheckoutProducts } from "@/lib/catalog";
 import { getFreshGamepassCatalog } from "@/server/gamepasses";
+import { getFreshShopCatalog } from "@/server/shop";
 import { defaultSettings, mergeSettings, SETTING_KEYS, type SiteSettings } from "@/lib/settings";
 
 /**
@@ -27,11 +28,11 @@ async function readFromDb(): Promise<SiteSettings> {
     .where(inArray(schema.settings.key, Object.values(SETTING_KEYS)));
   const stored: Partial<Record<keyof SiteSettings, unknown>> = {};
   for (const row of rows) if (keyOf[row.key]) stored[keyOf[row.key]] = row.value;
-  // Stock switches of games the admin deleted are dropped.
-  const games = await getFreshGamepassCatalog();
+  // Stock switches of games / products the admin deleted are dropped.
+  const [games, shop] = await Promise.all([getFreshGamepassCatalog(), getFreshShopCatalog()]);
   return mergeSettings(
     stored,
-    getAllCheckoutProducts(games).map((product) => product.slug),
+    getAllCheckoutProducts({ games, shop }).map((product) => product.slug),
   );
 }
 

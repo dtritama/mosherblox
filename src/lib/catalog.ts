@@ -1,6 +1,7 @@
 import { gamepassGames, type GamepassGame } from "@/data/gamepasses";
 import { PLUS_SLUG, products } from "@/data/products";
 import { gamepassImageUrl } from "@/lib/gamepass-catalog";
+import { defaultShopProducts, shopProductToProduct, type ShopProduct } from "@/lib/shop-catalog";
 import type { Locale } from "@/i18n/config";
 import type { Product, ProductCategory, ProductOption } from "@/types";
 import { normalize } from "@/lib/utils";
@@ -33,33 +34,41 @@ function gamepassGameToProduct(game: GamepassGame): Product {
   };
 }
 
-/**
- * Gamepass games come from the admin catalog (server: getGamepassCatalog / getFreshGamepassCatalog;
- * client: useStoreSettings().gamepassGames). Every helper below takes that list; without one it
- * uses the built-in defaults (src/data/gamepasses.ts).
- */
 type Games = readonly GamepassGame[];
 
-/** Roblox Plus plans as the admin set them (settings `plusPlans`; client: useStoreSettings().plusPlans). */
-type Plans = readonly ProductOption[];
+/**
+ * What the admin set, wherever it comes from:
+ * - games: gamepass catalog (server: getGamepassCatalog / getFreshGamepassCatalog; client: useStoreSettings().gamepassGames)
+ * - shop: shop products (server: getShopCatalog / getFreshShopCatalog; client: useStoreSettings().shopProducts)
+ * - plusPlans: Roblox Plus plans (settings `plusPlans`; client: useStoreSettings().plusPlans)
+ * Anything left out = the built-in defaults (src/data/*).
+ */
+export interface CatalogSources {
+  games?: Games;
+  shop?: readonly ShopProduct[];
+  plusPlans?: readonly ProductOption[];
+}
 
-/** The shop products with the admin's Roblox Plus plans in place of the built-in ones. */
-export function getShopProducts(plusPlans?: Plans): readonly Product[] {
-  if (!plusPlans) return products;
-  return products.map((product) => (product.slug === PLUS_SLUG ? { ...product, options: [...plusPlans] } : product));
+const plusProduct = products.find((product) => product.slug === PLUS_SLUG)!;
+
+/** Roblox Plus (with the admin's plans) followed by the shop products as the admin set them. */
+export function getShopProducts({ shop = defaultShopProducts, plusPlans }: CatalogSources = {}): readonly Product[] {
+  return [
+    plusPlans ? { ...plusProduct, options: [...plusPlans] } : plusProduct,
+    ...shop.map(shopProductToProduct),
+  ];
 }
 
 /** Looks up regular products and gamepass products (slug `gamepass-<game>`). */
-export function getProductBySlug(slug: string, games: Games = gamepassGames, plusPlans?: Plans) {
-  const product = getShopProducts(plusPlans).find((item) => item.slug === slug);
-  if (product || !slug.startsWith(GAMEPASS_SLUG_PREFIX)) return product;
-  const game = games.find((item) => `${GAMEPASS_SLUG_PREFIX}${item.slug}` === slug);
+export function getProductBySlug(slug: string, sources: CatalogSources = {}) {
+  if (!slug.startsWith(GAMEPASS_SLUG_PREFIX)) return getShopProducts(sources).find((item) => item.slug === slug);
+  const game = (sources.games ?? gamepassGames).find((item) => `${GAMEPASS_SLUG_PREFIX}${item.slug}` === slug);
   return game ? gamepassGameToProduct(game) : undefined;
 }
 
-/** Everything that can be bought through the checkout dialog: shop products + gamepass games. */
-export function getAllCheckoutProducts(games: Games = gamepassGames): readonly Product[] {
-  return [...products, ...games.map(gamepassGameToProduct)];
+/** Everything that can be bought: Roblox Plus, shop products and gamepass games. */
+export function getAllCheckoutProducts(sources: CatalogSources = {}): readonly Product[] {
+  return [...getShopProducts(sources), ...(sources.games ?? gamepassGames).map(gamepassGameToProduct)];
 }
 
 export const gamepassProductSlug = (gameSlug: string) => `${GAMEPASS_SLUG_PREFIX}${gameSlug}`;
@@ -109,8 +118,8 @@ export interface FlashDeal {
 }
 
 /** Flash deals are derived from the catalogue: any option with an `originalPrice`. */
-export function getFlashDeals(plusPlans?: Plans): FlashDeal[] {
-  return getShopProducts(plusPlans).flatMap((product) =>
+export function getFlashDeals(sources: CatalogSources = {}): FlashDeal[] {
+  return getShopProducts(sources).flatMap((product) =>
     product.options
       .filter((option): option is FlashDeal["option"] => typeof option.originalPrice === "number")
       .map((option) => ({ product, option })),

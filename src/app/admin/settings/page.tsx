@@ -16,9 +16,8 @@ import {
   StockForm,
   type StockItem,
 } from "@/components/admin/settings-forms";
-import { products } from "@/data/products";
 import { robuxConfig } from "@/data/robux";
-import { gamepassProductSlug } from "@/lib/catalog";
+import { gamepassProductSlug, getShopProducts } from "@/lib/catalog";
 import { formatAdminDate } from "@/components/admin/status-badge";
 import { interpolate } from "@/i18n/format";
 import type { SiteSettings } from "@/lib/settings";
@@ -26,6 +25,8 @@ import { requireAdmin } from "@/server/auth/admin";
 import { getFreshSettings, getSettingsMeta, type SettingMeta } from "@/server/settings";
 import { getFreshGamepassCatalog } from "@/server/gamepasses";
 import type { GamepassGame } from "@/data/gamepasses";
+import type { ShopProduct } from "@/lib/shop-catalog";
+import { getFreshShopCatalog } from "@/server/shop";
 
 export const metadata: Metadata = { title: adminCopy.settings.title };
 
@@ -34,13 +35,13 @@ const t = adminCopy.settings;
 const robuxMethodNames = { "send-username": "Via Send Username", gamepass: "Via Gamepass" } as const;
 
 /** Everything that can be switched off, in the order buyers see it (gamepass games as the admin set them). */
-const stockItemsFor = (gamepassGames: readonly GamepassGame[]): StockItem[] => [
+const stockItemsFor = (gamepassGames: readonly GamepassGame[], shop: readonly ShopProduct[]): StockItem[] => [
   ...robuxConfig.methods.map((method) => ({
     id: method.id,
     name: `Robux ${robuxMethodNames[method.id]}`,
     group: "robux" as const,
   })),
-  ...products.map((product) => ({ id: product.slug, name: product.name, group: "shop" as const })),
+  ...getShopProducts({ shop }).map((product) => ({ id: product.slug, name: product.name, group: "shop" as const })),
   ...gamepassGames.map((game) => ({ id: gamepassProductSlug(game.slug), name: game.name, group: "gamepass" as const })),
 ];
 
@@ -54,8 +55,13 @@ export default function AdminSettingsPage() {
 
 async function Settings() {
   const admin = await requireAdmin();
-  const [settings, meta, games] = await Promise.all([getFreshSettings(), getSettingsMeta(), getFreshGamepassCatalog()]);
-  const stockItems = stockItemsFor(games);
+  const [settings, meta, games, shop] = await Promise.all([
+    getFreshSettings(),
+    getSettingsMeta(),
+    getFreshGamepassCatalog(),
+    getFreshShopCatalog(),
+  ]);
+  const stockItems = stockItemsFor(games, shop);
   const isOwner = admin.role === "owner";
 
   return (

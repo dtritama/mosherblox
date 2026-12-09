@@ -778,7 +778,8 @@ function NumberField({
   );
 }
 
-function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+/** Also used by the shop editor. */
+export function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   const id = useId();
   return (
     <div>
@@ -798,8 +799,8 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
 
 const IMAGE_MAX_BYTES = orderConfig.proofMaxBytes;
 
-/** A real file input behind a button-looking label (keyboard focus shows on the label). */
-function ImagePicker({
+/** A real file input behind a button-looking label (keyboard focus shows on the label). Also used by the shop editor. */
+export function ImagePicker({
   label,
   busy,
   disabled,

@@ -36,9 +36,9 @@ import { getFreshSettings } from "@/server/settings";
 import { notifyTeam } from "@/server/jobs/queue";
 import { after } from "next/server";
 import { isProductSoldOut, isRobuxMethodSoldOut, type SiteSettings } from "@/lib/settings";
-import { getProductBySlug } from "@/lib/catalog";
-import type { GamepassGame } from "@/data/gamepasses";
+import { getProductBySlug, type CatalogSources } from "@/lib/catalog";
 import { getFreshGamepassCatalog } from "@/server/gamepasses";
+import { getFreshShopCatalog } from "@/server/shop";
 import { lookupRobloxUser } from "@/server/roblox/users";
 import { hasReview } from "@/server/reviews";
 
@@ -57,7 +57,7 @@ async function create(
   acceptedPreorder: boolean,
   /** Roblox Plus: the login to store (encrypted) with the order. */
   login?: { data: PlusLogin; image: File | null },
-  games?: readonly GamepassGame[],
+  catalog?: CatalogSources,
 ): Promise<CreateOrderResult> {
   // Closed by the owner: only as a pre-order the buyer agreed to (a page opened before shows the
   // disclaimer after this error). Open again meanwhile = a normal order, whatever the page showed.
@@ -78,7 +78,7 @@ async function create(
 
   // The Roblox account the order is for: looked up here, whatever the browser showed.
   const deliversToUsername =
-    kind === "robux" || (productSlug !== null && getProductBySlug(productSlug, games)?.delivery !== "voucher");
+    kind === "robux" || (productSlug !== null && getProductBySlug(productSlug, catalog)?.delivery !== "voucher");
   let roblox: Pick<typeof quote.quote, "account" | "robloxUserId" | "robloxDisplayName"> = {
     account: quote.quote.account,
   };
@@ -243,13 +243,15 @@ export async function createProductOrderAction(input: ProductOrderInput): Promis
   const raw = (input ?? {}) as Partial<Record<keyof ProductOrderInput, unknown>>;
   // Roblox Plus needs the login and has its own action (createPlusOrderAction).
   if (getProductBySlug(str(raw.productSlug, 100))?.delivery === "login") return { ok: false, error: "invalid" };
-  // Gamepass games and prices as the admin set them, read fresh (never the page's copy).
-  const [settings, payment, games] = await Promise.all([
+  // Gamepass games, shop products and prices as the admin set them, read fresh (never the page's copy).
+  const [settings, payment, games, shop] = await Promise.all([
     getFreshSettings(),
     paymentChoice(raw.paymentId),
     getFreshGamepassCatalog(),
+    getFreshShopCatalog(),
   ]);
   if (payment === "unavailable") return { ok: false, error: "unavailable" };
+  const catalog: CatalogSources = { games, shop };
   return create(
     quoteProductOrder({
       productSlug: str(raw.productSlug, 100),
@@ -259,11 +261,11 @@ export async function createProductOrderAction(input: ProductOrderInput): Promis
       paymentId: str(raw.paymentId, 40),
       confirmedAccount: raw.confirmedAccount === true,
       acceptedPreorder: raw.acceptedPreorder === true,
-    }, payment, games),
+    }, payment, catalog),
     settings,
     raw.acceptedPreorder === true,
     undefined,
-    games,
+    catalog,
   );
 }
 
@@ -299,10 +301,10 @@ export async function createPlusOrderAction(formData: FormData): Promise<CreateO
   const [settings, payment] = await Promise.all([getFreshSettings(), paymentChoice(draft.paymentId)]);
   if (payment === "unavailable") return { ok: false, error: "unavailable" };
   // Plans and prices as the admin set them, read fresh.
-  const product = getProductBySlug(PLUS_SLUG, undefined, settings.plusPlans);
+  const product = getProductBySlug(PLUS_SLUG, { plusPlans: settings.plusPlans });
   if (!product) return { ok: false, error: "unavailable" };
 
-  const quote = quoteProductOrder({ ...draft, productSlug: PLUS_SLUG }, payment, undefined, settings.plusPlans);
+  const quote = quoteProductOrder({ ...draft, productSlug: PLUS_SLUG }, payment, { plusPlans: settings.plusPlans });
   // The login fields, with the same rules as the page.
   const loginFields = validatePlusOrder(
     product.options.map((option) => option.id),

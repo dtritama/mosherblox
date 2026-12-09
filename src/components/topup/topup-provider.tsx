@@ -30,11 +30,11 @@ export function TopUpProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<ActiveOrder | null>(null);
   const router = useRouter();
   const { locale } = useI18n();
-  const { gamepassGames, plusPlans } = useStoreSettings();
+  const { gamepassGames, shopProducts, plusPlans } = useStoreSettings();
 
   const openTopUp = useCallback(
     (slug: string, optionId?: string) => {
-      const product = getProductBySlug(slug, gamepassGames, plusPlans);
+      const product = getProductBySlug(slug, { games: gamepassGames, shop: shopProducts, plusPlans });
       if (!product) return;
       // Roblox Plus needs the account login: it has its own page instead of the dialog.
       if (product.delivery === "login") {
@@ -43,7 +43,7 @@ export function TopUpProvider({ children }: { children: ReactNode }) {
       }
       setActive({ product, optionId });
     },
-    [router, locale, gamepassGames, plusPlans],
+    [router, locale, gamepassGames, shopProducts, plusPlans],
   );
 
   const close = useCallback(() => setActive(null), []);

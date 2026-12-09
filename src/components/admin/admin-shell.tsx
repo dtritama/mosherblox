@@ -25,7 +25,7 @@ export function AdminShell({
   children,
 }: {
   admin: AdminUser;
-  current: "dashboard" | "orders" | "reviews" | "content" | "payments" | "gamepasses" | "settings";
+  current: "dashboard" | "orders" | "reviews" | "content" | "payments" | "gamepasses" | "shop" | "settings";
   children: ReactNode;
 }) {
   return (
@@ -53,6 +53,7 @@ export function AdminShell({
                 ["content", "/admin/content", t.content],
                 ["payments", "/admin/payments", t.payments],
                 ["gamepasses", "/admin/gamepasses", t.gamepasses],
+                ["shop", "/admin/shop", t.shop],
                 ["settings", "/admin/settings", t.settings],
               ] as const
             ).map(([key, href, label]) => (

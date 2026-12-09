@@ -19,8 +19,8 @@ export function FlashSale() {
   const { locale, dict } = useI18n();
   const t = dict.deals;
   // Sold-out products (admin settings) are left out of the deals.
-  const { soldOut, plusPlans } = useStoreSettings();
-  const available = getFlashDeals(plusPlans).filter(({ product }) => !soldOut.products.includes(product.slug));
+  const { soldOut, plusPlans, shopProducts } = useStoreSettings();
+  const available = getFlashDeals({ shop: shopProducts, plusPlans }).filter(({ product }) => !soldOut.products.includes(product.slug));
   if (available.length === 0) return null;
 
   return (

@@ -80,7 +80,7 @@ Dockerfile, deploy/    production (VPS): compose, Caddy, deploy + backup scripts
 Rules:
 
 - **Content = data files.** Prices, products, banners, payment methods, Robux tiers/limits are edited
-  in `src/data/*`, never hard-coded in components. **Exceptions — gamepass catalog (below) and admin settings**
+  in `src/data/*`, never hard-coded in components. **Exceptions — shop + gamepass catalogs (below) and admin settings**
   (`/admin/settings`, owner only) can override Robux tiers, the QRIS (image/merchant/NMID), the
   payment window and **stock** (sold-out Robux methods / products): `lib/settings.ts` (types, defaults = `src/data/*`, validation),
   `server/settings.ts` (`getSiteSettings()` = `"use cache"` + tag `settings` for pages,
@@ -94,6 +94,15 @@ Rules:
   `parsePlusPlans()` in `lib/settings.ts` keeps plan ids (new ones `roblox-plus-<hex>`). The store reads
   `useStoreSettings().plusPlans` via `getShopProducts(plans)` / `getFlashDeals(plans)` / `getProductBySlug(slug, games, plans)`;
   `createPlusOrderAction` prices from the fresh setting.
+- **Shop catalog** (`/admin/shop`, "Toko" in the admin nav, owner edits, staff view): shop products except Roblox Plus
+  (name, category items/giftcard, delivery trade/voucher, id/en subtitle, icon or picture, colours, tag) and their items
+  (id/en name, price, original price = flash deal, picture). Defaults = `src/data/products.ts` without Plus; once saved,
+  one JSON row in `settings` (`catalog.shop`). `lib/shop-catalog.ts` (`parseShopCatalog`, `shopProductToProduct`),
+  `server/shop.ts` (`getShopCatalog()` cached, tag `shop`; `getFreshShopCatalog()` for pricing / stock),
+  `server/admin/shop-actions.ts`. New products get an internal slug from their name (locked after saving; never
+  `roblox-plus` / `gamepass-*`); item ids are kept. Pictures reuse the gamepass upload (`UPLOAD_DIR/gamepass-images`,
+  `/games/[file]`). Catalog helpers in `lib/catalog.ts` take `CatalogSources` `{ games, shop, plusPlans }`; client
+  components read `useStoreSettings().shopProducts`.
 - **Gamepass catalog** (`/admin/gamepasses`, owner edits, staff view): games (name, slug, id/en description,
   icon or an uploaded picture (`UPLOAD_DIR/gamepass-images`, served by `app/games/[file]`, shown by `ProductArt image`), two colours, tag) and their passes (name, Robux, price, original price, popular). Defaults =
   `src/data/gamepasses.ts`; once saved, the whole list is one JSON row in `settings` (`catalog.gamepasses`).

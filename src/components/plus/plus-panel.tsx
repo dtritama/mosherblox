@@ -67,7 +67,7 @@ export function PlusPanel({ className }: { className?: string }) {
 
   const { soldOut, storeOpen, plusPlans } = useStoreSettings();
   // The plans as the admin set them (/admin/settings).
-  const product = getProductBySlug(PLUS_SLUG, undefined, plusPlans)!;
+  const product = getProductBySlug(PLUS_SLUG, { plusPlans })!;
   const optionIds = product.options.map((option) => option.id);
   const isSoldOut = soldOut.products.includes(PLUS_SLUG);
   const searchParams = useSearchParams();
