@@ -38,8 +38,8 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
   const { lang } = await params;
   if (!hasLocale(lang)) return {};
   const { meta } = getDictionaryFor(lang);
-  // Link preview picture (X, WhatsApp, Discord…): the logo on the brand background, public/og-image.png.
-  const shareImage = { url: "/og-image.png", width: 1200, height: 630, alt: siteConfig.name, type: "image/png" };
+  // Link preview picture (X, WhatsApp, Discord…): the logo on the brand background, public/og-image.jpg (keep it under ~300 KB for WhatsApp).
+  const shareImage = { url: "/og-image.jpg", width: 1200, height: 630, alt: siteConfig.name, type: "image/jpeg" };
 
   return {
     metadataBase: new URL(siteConfig.url),
