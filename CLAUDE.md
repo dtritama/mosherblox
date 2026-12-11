@@ -21,6 +21,7 @@ npm run db:generate  # after editing src/server/db/schema.ts → new SQL file in
 npm run db:migrate   # apply migrations (drizzle-kit reads .env.local via @next/env)
 npm run db:seed      # reset the 4 dev sample orders (refuses non-local databases)
 npm run admin:create -- --email you@example.com --name "Name" [--role owner|staff]  # asks password; resets if exists
+npm run reviews:discord [-- --example | --dry-run | --from N]  # post approved reviews (live site) to DISCORD_REVIEWS_WEBHOOK_URL
 npm run worker       # background worker (expire unpaid orders, Discord pings) — run next to `npm run dev`
 npm run worker:build # bundle → dist/worker.mjs, run with: node --conditions=react-server dist/worker.mjs
 npm run db:studio | db:down
