@@ -6,7 +6,7 @@
  * Jobs (pg-boss, stored in Postgres):
  * - orders.expire   every minute: expire unpaid orders past their payment window
  * - notify.discord  team pings (buyer pressed "Saya sudah bayar", optional new orders) and the
- *                   public vouch for each completed order
+ *                   public vouch for each completed order, and each newly approved review
  *
  * It reuses the app's server code, which is marked `server-only`; running Node with the
  * `react-server` condition makes that marker a no-op outside Next.js.
@@ -18,8 +18,9 @@ nextEnv.loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
 const { PgBoss } = await import("pg-boss");
 const { QUEUES, QUEUE_OPTIONS } = await import("@/server/jobs/queue");
 const { expireOverdueOrders, getCompletedNumber, getOrderSummary } = await import("@/server/orders/service");
-const { discordWebhookUrl, newOrderMessage, paymentClaimedMessage, postToDiscord, vouchMessage } =
+const { discordWebhookUrl, newOrderMessage, paymentClaimedMessage, postToDiscord, reviewMessage, vouchMessage } =
   await import("@/server/notify/discord");
+const { getApprovedReviewForDiscord } = await import("@/server/reviews");
 const { fetchAvatarUrls } = await import("@/server/roblox/users");
 const { purgeFinishedLogins } = await import("@/server/orders/login-vault");
 type NotifyJob = import("@/server/jobs/queue").NotifyJob;
@@ -51,9 +52,21 @@ await boss.work(QUEUES.expireOrders, async () => {
 const webhook = discordWebhookUrl();
 const vouchWebhook = discordWebhookUrl("DISCORD_VOUCH_WEBHOOK_URL");
 if (!webhook) log("DISCORD_WEBHOOK_URL not set: team notifications are skipped");
+const reviewsWebhook = discordWebhookUrl("DISCORD_REVIEWS_WEBHOOK_URL");
 if (!vouchWebhook) log("DISCORD_VOUCH_WEBHOOK_URL not set: completed orders are not posted");
+if (!reviewsWebhook) log("DISCORD_REVIEWS_WEBHOOK_URL not set: approved reviews are not posted");
+
+const avatarFor = async (userId: number | null) =>
+  userId ? ((await fetchAvatarUrls([userId]).catch(() => ({}) as Record<number, string>))[userId] ?? null) : null;
 
 await boss.work<NotifyJob>(QUEUES.notify, async ([job]) => {
+  if (job.data.kind === "reviewApproved") {
+    if (!reviewsWebhook) return;
+    const review = await getApprovedReviewForDiscord(job.data.reviewId);
+    if (!review) return; // rejected again or deleted meanwhile
+    await postToDiscord(reviewsWebhook, reviewMessage(review, await avatarFor(review.robloxUserId)));
+    return log(`posted review ${job.data.reviewId} to Discord`);
+  }
   const target = job.data.kind === "orderCompleted" ? vouchWebhook : webhook;
   if (!target) return;
   const order = await getOrderSummary(job.data.orderId);

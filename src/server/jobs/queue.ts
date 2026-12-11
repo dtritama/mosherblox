@@ -14,7 +14,10 @@ export const QUEUES = {
   notify: "notify.discord",
 } as const;
 
-export type NotifyJob = { kind: "paymentClaimed" | "newOrder" | "orderCompleted"; orderId: string };
+export type NotifyJob =
+  | { kind: "paymentClaimed" | "newOrder" | "orderCompleted"; orderId: string }
+  /** An admin approved a review: post it to the review channel (DISCORD_REVIEWS_WEBHOOK_URL). */
+  | { kind: "reviewApproved"; reviewId: string };
 
 export const QUEUE_OPTIONS = {
   [QUEUES.expireOrders]: { retryLimit: 0, expireInSeconds: 120 },

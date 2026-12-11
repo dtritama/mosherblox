@@ -1,5 +1,5 @@
 import "server-only";
-import { and, avg, count, desc, eq, sql } from "drizzle-orm";
+import { and, avg, count, desc, eq, lte, sql } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb, schema } from "@/server/db";
 import { maskUsername } from "@/lib/mask";
@@ -174,12 +174,59 @@ export async function listReviewsForAdmin(status: ReviewStatus) {
   return { items, counts: byStatus };
 }
 
+/** `found`: the review exists; `newlyApproved`: it was not approved before (→ post it to Discord). */
 export async function moderateReview(id: string, status: "approved" | "rejected", adminId: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return false;
-  const updated = await getDb()
-    .update(reviews)
-    .set({ status, moderatedBy: adminId, moderatedAt: sql`now()` })
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return { found: false, newlyApproved: false };
+  const [row] = await getDb().execute<{ previous: ReviewStatus }>(sql`
+    with old as (select ${reviews.status} as previous from ${reviews} where ${reviews.id} = ${id} for update)
+    update ${reviews} set status = ${status}, moderated_by = ${adminId}, moderated_at = now()
+    from old where ${reviews.id} = ${id}
+    returning old.previous`);
+  if (!row) return { found: false, newlyApproved: false };
+  return { found: true, newlyApproved: status === "approved" && row.previous !== "approved" };
+}
+
+export interface DiscordReview {
+  rating: number;
+  body: string;
+  /** Masked Roblox name, as on the site. */
+  name: string;
+  robloxUserId: number | null;
+  item: LocalizedText;
+  createdAt: string;
+  /** Its place among approved reviews, oldest first (the review channel's "ulasan ke-N"). */
+  number: number;
+}
+
+/** An approved review for the public review channel (null if it is gone or no longer approved). */
+export async function getApprovedReviewForDiscord(id: string): Promise<DiscordReview | null> {
+  const db = getDb();
+  const [row] = await db
+    .select({
+      rating: reviews.rating,
+      body: reviews.body,
+      status: reviews.status,
+      createdAt: reviews.createdAt,
+      account: orders.account,
+      robloxUserId: orders.robloxUserId,
+      item: orders.itemLabel,
+    })
+    .from(reviews)
+    .innerJoin(orders, eq(orders.id, reviews.orderId))
     .where(eq(reviews.id, id))
-    .returning({ id: reviews.id });
-  return updated.length > 0;
+    .limit(1);
+  if (!row || row.status !== "approved") return null;
+  const [position] = await db
+    .select({ n: count() })
+    .from(reviews)
+    .where(and(eq(reviews.status, "approved"), lte(reviews.createdAt, row.createdAt)));
+  return {
+    rating: row.rating,
+    body: row.body,
+    name: maskUsername(row.account),
+    robloxUserId: row.robloxUserId,
+    item: row.item,
+    createdAt: row.createdAt.toISOString(),
+    number: position?.n ?? 1,
+  };
 }

@@ -1,6 +1,7 @@
 import "server-only";
 import { formatIDR, formatNumber } from "@/i18n/format";
 import { maskUsername } from "@/lib/mask";
+import type { DiscordReview } from "@/server/reviews";
 
 /**
  * Discord webhook messages for the store team's private channel, and the public vouch
@@ -38,7 +39,7 @@ const WEBHOOK = /^https:\/\/(?:canary\.|ptb\.)?(?:discord|discordapp)\.com\/api\
 
 /** Team channel by default; `DISCORD_VOUCH_WEBHOOK_URL` = the public "pesanan selesai" channel. */
 export function discordWebhookUrl(
-  name: "DISCORD_WEBHOOK_URL" | "DISCORD_VOUCH_WEBHOOK_URL" = "DISCORD_WEBHOOK_URL",
+  name: "DISCORD_WEBHOOK_URL" | "DISCORD_VOUCH_WEBHOOK_URL" | "DISCORD_REVIEWS_WEBHOOK_URL" = "DISCORD_WEBHOOK_URL",
 ): string | null {
   const url = process.env[name]?.trim();
   if (!url) return null;
@@ -209,6 +210,43 @@ export function vouchMessage(order: OrderSummary, number: number, avatarUrl: str
         ...(avatarUrl && buyer ? { thumbnail: { url: avatarUrl } } : {}),
         footer: { text: `pesanan ke-${formatNumber(Math.max(1, number), "id")} ﹒ ♡` },
         timestamp: order.completedAt ?? order.createdAt,
+      },
+    ],
+  };
+}
+
+/**
+ * Public review channel: an approved review with its stars, text, item and the masked buyer (what
+ * the site shows). Silent, mentions nobody. Same look as `scripts/post-reviews-discord.mjs` (which
+ * posted the older reviews) — change both together.
+ */
+export function reviewMessage(review: DiscordReview, avatarUrl: string | null = null) {
+  const quote = review.body
+    .trim()
+    .split("\n")
+    .map((line) => `> ${md(line) || "\u200b"}`)
+    .join("\n");
+  return {
+    username: "MOSHERBLOX",
+    avatar_url: `${SITE_URL}/apple-icon.png`,
+    allowed_mentions: { parse: [] },
+    flags: SUPPRESS_NOTIFICATIONS,
+    embeds: [
+      {
+        author: { name: "MOSHERBLOX", url: SITE_URL, icon_url: `${SITE_URL}/apple-icon.png` },
+        title: "୨୧ ﹒ ulasan pembeli ﹒ ♡",
+        url: `${SITE_URL}/id`,
+        description: [
+          `## ${"★".repeat(review.rating)}${"☆".repeat(5 - review.rating)}`,
+          quote,
+          "",
+          `♡ ﹒ **${md(review.item.id)}**`,
+          `♡ ﹒ dari **${md(review.name)}**`,
+        ].join("\n"),
+        color: SOFT_PINK,
+        ...(avatarUrl ? { thumbnail: { url: avatarUrl } } : {}),
+        footer: { text: `ulasan ke-${formatNumber(review.number, "id")} ﹒ ${review.rating}/5 ﹒ ♡` },
+        timestamp: review.createdAt,
       },
     ],
   };

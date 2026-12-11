@@ -111,8 +111,11 @@ export async function moderateReviewAction(
   const decision = str(formData.get("decision"), 10);
   if (decision !== "approved" && decision !== "rejected") return { error: "notFound" };
   try {
-    if (!(await moderateReview(id, decision, admin.id))) return { error: "notFound" };
+    const result = await moderateReview(id, decision, admin.id);
+    if (!result.found) return { error: "notFound" };
     updateTag(REVIEWS_TAG);
+    // Newly approved: post it to the public review channel (silent; skipped if not configured).
+    if (result.newlyApproved) after(() => notifyTeam({ kind: "reviewApproved", reviewId: id }));
     return { ok: true };
   } catch (error) {
     console.error("[admin] review moderation failed", error);
