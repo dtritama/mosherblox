@@ -1,3 +1,4 @@
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { ArrowRight, ArrowUpRight, Clock, Crown, Gamepad2, Gift, Hash, Sparkles, Swords } from "lucide-react";
 import Form from "next/form";
 import Link from "next/link";
@@ -31,14 +32,14 @@ export async function Footer() {
             className="relative grid overflow-hidden rounded-[2rem] bg-white shadow-[0_10px_40px_-20px_rgb(23_32_12/0.25)] md:grid-cols-[1.1fr_1fr]"
           >
             <div className="relative z-10 p-6 sm:p-10">
-              <p className="text-sm font-medium text-ink-500">{dict.cta.eyebrow}</p>
+              <p className="text-sm font-medium text-ink-500"><EditableText path="cta.eyebrow" /></p>
               <h2
                 id="footer-cta-title"
                 className="mt-3 max-w-md text-2xl font-bold tracking-tight text-balance text-ink-900 sm:text-3xl"
               >
-                {dict.cta.title}
+                <EditableText path="cta.title" />
               </h2>
-              <p className="mt-3 max-w-md text-sm text-pretty text-ink-500 sm:text-base">{dict.cta.description}</p>
+              <p className="mt-3 max-w-md text-sm text-pretty text-ink-500 sm:text-base"><EditableText path="cta.description" /></p>
               <Link
                 href={localeHref(locale, "/robux")}
                 className="group mt-6 inline-flex h-11 items-center gap-2 rounded-full bg-coal px-5 text-sm font-semibold text-snow transition-colors hover:bg-coal-700 dark:bg-brand-400 dark:text-coal dark:hover:bg-brand-300 focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:outline-none"
@@ -46,7 +47,7 @@ export async function Footer() {
                 <RobuxIcon className="size-4 text-brand-300 dark:hidden" aria-hidden="true" />
                 {/* On the lime dark-mode button the gold symbol loses contrast: solid ink instead. */}
                 <RobuxIcon tone="ink" className="hidden size-4 dark:block" aria-hidden="true" />
-                {dict.cta.primary}
+                <EditableText path="cta.primary" />
                 <ArrowUpRight
                   className="size-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
                   aria-hidden="true"
@@ -60,10 +61,10 @@ export async function Footer() {
           <div className="mt-12 grid grid-cols-2 gap-x-6 gap-y-10 lg:grid-cols-[1.4fr_0.8fr_1fr_1.4fr] lg:gap-8">
             <div className="col-span-2 lg:col-span-1">
               <Logo height={44} />
-              <p className="mt-4 max-w-xs text-sm text-ink-500">{t.description}</p>
+              <p className="mt-4 max-w-xs text-sm text-ink-500"><EditableText path="footer.description" /></p>
               <p className="mt-4 inline-flex items-center gap-2 text-xs font-medium text-ink-500">
                 <Clock className="size-3.5 text-brand-600" aria-hidden="true" />
-                {t.hours}
+                <EditableText path="footer.hours" />
               </p>
             </div>
 

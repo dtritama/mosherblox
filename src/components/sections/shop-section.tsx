@@ -1,5 +1,6 @@
 "use client";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { m } from "motion/react";
 import { Search, X } from "lucide-react";
 import { useDeferredValue, useMemo, useState } from "react";
@@ -43,10 +44,10 @@ export function ShopSection() {
             eyebrow={t.eyebrow}
             title={
               <>
-                {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+                <EditableText path="shop.titleStart" /> <span className="text-highlight"><EditableText path="shop.titleHighlight" /></span>
               </>
             }
-            description={t.description}
+            description={<EditableText path="shop.description" />}
           />
 
           <Reveal delay={0.1} className="flex w-full flex-col gap-3 sm:flex-row lg:w-auto">

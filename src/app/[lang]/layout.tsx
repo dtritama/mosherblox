@@ -13,6 +13,7 @@ import { THEME_SCRIPT } from "@/components/layout/theme-toggle";
 import { ScrollProgress } from "@/components/layout/scroll-progress";
 import { MotionProvider } from "@/components/providers/motion-provider";
 import { SettingsProvider } from "@/components/providers/settings-provider";
+import { ContentEditMode } from "@/components/content-edit/edit-mode";
 import { TopUpProvider } from "@/components/topup/topup-provider";
 import { siteConfig } from "@/config/site";
 import { hasLocale, locales, ogLocales } from "@/i18n/config";
@@ -108,6 +109,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
         <I18nProvider locale={lang} dict={dict}>
           <MotionProvider>
             <SettingsProvider value={{ robuxRates, qris, soldOut, robuxStock, storeOpen, closedMessage, plusPlans, stats, contact, paymentOptions, gamepassGames, shopProducts }}>
+              <ContentEditMode>
               <TopUpProvider>
                 <ScrollProgress />
                 <NightDecor />
@@ -119,6 +121,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
                 {snow ? <Snowfall /> : null}
                 <ResumeOrder />
               </TopUpProvider>
+              </ContentEditMode>
             </SettingsProvider>
           </MotionProvider>
         </I18nProvider>

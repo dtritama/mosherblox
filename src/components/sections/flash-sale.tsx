@@ -1,5 +1,6 @@
 "use client";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { Flame, Zap } from "lucide-react";
 
 import { Countdown } from "@/components/sections/countdown";
@@ -46,10 +47,10 @@ export function FlashSale() {
             eyebrow={t.eyebrow}
             title={
               <>
-                {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+                <EditableText path="deals.titleStart" /> <span className="text-highlight"><EditableText path="deals.titleHighlight" /></span>
               </>
             }
-            description={t.description}
+            description={<EditableText path="deals.description" />}
           />
           <Reveal delay={0.1}>
             <Countdown />

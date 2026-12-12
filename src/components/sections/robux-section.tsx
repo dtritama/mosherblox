@@ -1,5 +1,6 @@
 "use client";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { m } from "motion/react";
 import { ArrowRight, BadgeCheck, Info, ShieldCheck, Zap } from "lucide-react";
 import Link from "next/link";
@@ -72,10 +73,10 @@ export function RobuxSection() {
           eyebrow={t.eyebrow}
           title={
             <>
-              {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+              <EditableText path="robuxTeaser.titleStart" /> <span className="text-highlight"><EditableText path="robuxTeaser.titleHighlight" /></span>
             </>
           }
-          description={t.description}
+          description={<EditableText path="robuxTeaser.description" />}
         />
 
         <div className="mt-10 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
@@ -226,7 +227,7 @@ export function RobuxSection() {
               aria-hidden="true"
               className="absolute -top-10 -right-10 size-40 rotate-12 rounded-[2rem] bg-white/40"
             />
-            <h3 className="relative text-xl font-bold text-ink-900">{t.howTitle}</h3>
+            <h3 className="relative text-xl font-bold text-ink-900"><EditableText path="robuxTeaser.howTitle" /></h3>
             <ol className="relative mt-5 grid gap-4">
               {t.steps.map((step, stepIndex) => (
                 <li key={step.title} className="flex gap-4">
@@ -234,8 +235,8 @@ export function RobuxSection() {
                     {stepIndex + 1}
                   </span>
                   <span>
-                    <span className="block font-semibold text-ink-900">{step.title}</span>
-                    <span className="block text-sm text-ink-700">{step.description}</span>
+                    <span className="block font-semibold text-ink-900"><EditableText path={`robuxTeaser.steps.${stepIndex}.title`} /></span>
+                    <span className="block text-sm text-ink-700"><EditableText path={`robuxTeaser.steps.${stepIndex}.description`} /></span>
                   </span>
                 </li>
               ))}
@@ -268,15 +269,15 @@ export function RobuxSection() {
               <RobuxIcon tone="ink" className="size-6" aria-hidden="true" />
             </span>
             <div>
-              <p className="font-bold text-ink-900">{t.cta.title}</p>
-              <p className="text-sm text-ink-500">{t.cta.description}</p>
+              <p className="font-bold text-ink-900"><EditableText path="robuxTeaser.cta.title" /></p>
+              <p className="text-sm text-ink-500"><EditableText path="robuxTeaser.cta.description" /></p>
             </div>
           </div>
           <Link
             href={robuxPageHref(locale)}
             className={buttonVariants({ variant: "pink", className: "w-full sm:w-auto sm:shrink-0" })}
           >
-            {t.cta.button}
+            <EditableText path="robuxTeaser.cta.button" />
             <ArrowRight className="size-4 transition-transform group-hover/btn:translate-x-1" aria-hidden="true" />
           </Link>
         </Reveal>

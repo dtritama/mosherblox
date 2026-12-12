@@ -121,7 +121,14 @@ Rules:
   in `getI18n()` / `getContentDictionary()`, so components keep reading `dict.*`; contact comes from
   `useStoreSettings().contact` / `getSiteContent()` — never read `siteConfig.contact` in components.
   Uploaded banners: `UPLOAD_DIR/banners`, served by `app/banners/[file]`. To make another text
-  editable, add its path to `TEXT_GROUPS` (not texts with {placeholders}).
+  editable, add its path to `TEXT_GROUPS` (not texts with {placeholders}) **and** render it with
+  `<EditableText path="…" />`. **Visual editor** (default tab; "Formulir" = the old form, `?mode=form`):
+  `components/admin/visual-content-editor.tsx` shows the real `/id` or `/en` in an iframe (phone 390 / desktop 1440,
+  scaled) and holds the draft; the page's edit mode (`components/content-edit/edit-mode.tsx`, `ContentEditMode` in
+  the `[lang]` layout) switches on only inside `/admin/content` (same-origin parent), lays the draft over the built-in
+  dictionary, makes `EditableText` typeable, shows FAQ / banner edit controls (`banner-edit-strip.tsx`) and blocks
+  shop links. Messages: `lib/content-edit.ts` (postMessage, same origin). The preview never saves; the editor uses
+  `saveContentAction` per changed part. Needs `frame-ancestors 'self'` / `X-Frame-Options: SAMEORIGIN` (next.config).
 - **Transfer payments** (`/admin/payments`, owner edits, staff view; table `payment_methods`, max 20):
   brands + logos in `data/payment-brands.ts` (`public/payments/logos`, Wikimedia SVGs; DANA and
   ShopeePay have name badges), shared validation `lib/payment-methods.ts`, `server/payment-methods.ts`

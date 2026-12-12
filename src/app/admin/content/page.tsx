@@ -1,17 +1,20 @@
 import { Lock } from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Suspense } from "react";
 
 import { adminCopy } from "@/app/admin/copy";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { BannerEditor, ContactEditor, FaqEditor, TextsEditor } from "@/components/admin/content-editor";
 import { formatAdminDate } from "@/components/admin/status-badge";
+import { VisualContentEditor } from "@/components/admin/visual-content-editor";
 import { banners as builtinBanners } from "@/data/banners";
 import { en } from "@/i18n/dictionaries/en";
 import { id } from "@/i18n/dictionaries/id";
 import { interpolate } from "@/i18n/format";
 import { defaultBanners } from "@/lib/banners";
 import { readText, TEXT_GROUPS, type FaqItemContent, type SiteContent } from "@/lib/site-content";
+import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/server/auth/admin";
 import { getFreshContent, type ContentMeta } from "@/server/site-content";
 
@@ -32,15 +35,16 @@ const defaultTexts = Object.fromEntries(
 
 const builtinImages = Object.fromEntries(builtinBanners.map((banner) => [`builtin:${banner.id}`, banner.image.src]));
 
-export default function AdminContentPage() {
+export default function AdminContentPage({ searchParams }: PageProps<"/admin/content">) {
   return (
     <Suspense fallback={<div className="mx-auto h-96 max-w-6xl animate-pulse px-4 py-24" aria-busy="true" />}>
-      <Content />
+      <Content searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Content() {
+async function Content({ searchParams }: Pick<PageProps<"/admin/content">, "searchParams">) {
+  const mode = (await searchParams).mode === "form" ? "form" : "visual";
   const admin = await requireAdmin();
   const isOwner = admin.role === "owner";
   const data = await getFreshContent().catch((error) => {
@@ -58,7 +62,33 @@ async function Content() {
           {t.ownerOnly}
         </p>
       ) : null}
-      {data ? (
+      <nav aria-label={t.modes.label} className="mt-5 flex w-fit rounded-xl border border-brand-100 bg-white p-1">
+        {(["visual", "form"] as const).map((item) => (
+          <Link
+            key={item}
+            href={item === "form" ? "/admin/content?mode=form" : "/admin/content"}
+            aria-current={mode === item ? "page" : undefined}
+            className={cn(
+              "inline-flex h-9 items-center rounded-lg px-4 text-sm font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:outline-none",
+              mode === item ? "bg-brand-400 text-coal" : "text-ink-500 hover:bg-brand-50 hover:text-ink-900",
+            )}
+          >
+            {t.modes[item]}
+          </Link>
+        ))}
+      </nav>
+      {data && mode === "visual" ? (
+        <VisualContentEditor
+          initial={{
+            banners: data.content.banners ?? defaultBanners,
+            contact: data.content.contact,
+            faq: data.content.faq ?? defaultFaq,
+            texts: data.content.texts,
+          }}
+          defaultTexts={defaultTexts}
+          owner={isOwner}
+        />
+      ) : data ? (
         // Staff see the content but can't change it (the server refuses too).
         <fieldset disabled={!isOwner} className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-5 disabled:opacity-60">
           <BannerEditor

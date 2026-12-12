@@ -1,7 +1,8 @@
 "use client";
 
+import { EditableText, EditButton, useContentEdit } from "@/components/content-edit/edit-mode";
 import { AnimatePresence, m } from "motion/react";
-import { ArrowUpRight, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpRight, Plus, Trash2 } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 
 import { Container } from "@/components/ui/container";
@@ -26,6 +27,7 @@ export function Faq() {
   const channels = useMemo(() => getContactChannels(dict, contact), [dict, contact]);
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const baseId = useId();
+  const edit = useContentEdit();
 
   return (
     <section id="faq" aria-labelledby="faq-title" className="py-14 lg:py-20">
@@ -36,10 +38,10 @@ export function Faq() {
             eyebrow={t.eyebrow}
             title={
               <>
-                {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+                <EditableText path="faq.titleStart" /> <span className="text-highlight"><EditableText path="faq.titleHighlight" /></span>
               </>
             }
-            description={t.description}
+            description={<EditableText path="faq.description" />}
           />
           <Reveal delay={0.1} className="mt-6 grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
             {channels.map((channel) => (
@@ -68,7 +70,8 @@ export function Faq() {
         </div>
 
         <Reveal delay={0.05} className="grid content-start gap-3">
-          {t.items.map((faq, index) => {
+          {edit.editing ? <FaqEditList count={t.items.length} /> : null}
+          {(edit.editing ? [] : t.items).map((faq, index) => {
             const open = openIndex === index;
             const buttonId = `${baseId}-q${index}`;
             const panelId = `${baseId}-a${index}`;
@@ -122,5 +125,59 @@ export function Faq() {
         </Reveal>
       </Container>
     </section>
+  );
+}
+
+/** The visual editor's FAQ: every answer open and typeable, with buttons to add, move and remove. */
+function FaqEditList({ count }: { count: number }) {
+  const edit = useContentEdit();
+  const can = !edit.readOnly;
+  return (
+    <>
+      {Array.from({ length: count }, (_, index) => (
+        <div
+          key={index}
+          data-mb-edit-ui=""
+          onClick={() => edit.send({ type: "select", target: { kind: "faq", index } })}
+          className={cn(
+            "rounded-2xl border bg-white",
+            edit.selected?.kind === "faq" && edit.selected.index === index ? "border-blush-300" : "border-brand-100",
+          )}
+        >
+          <div className="flex items-start gap-3 px-5 pt-4">
+            <h3 className="min-w-0 flex-1 font-semibold text-ink-900">
+              <EditableText path={`faq.items.${index}.question`} />
+            </h3>
+            {can ? (
+              <div className="flex shrink-0 gap-1">
+                <EditButton label="Naikkan" onClick={() => edit.send({ type: "faq", op: "up", index })}>
+                  <ArrowUp className="size-4" aria-hidden="true" />
+                </EditButton>
+                <EditButton label="Turunkan" onClick={() => edit.send({ type: "faq", op: "down", index })}>
+                  <ArrowDown className="size-4" aria-hidden="true" />
+                </EditButton>
+                <EditButton tone="danger" label="Hapus pertanyaan" onClick={() => edit.send({ type: "faq", op: "remove", index })}>
+                  <Trash2 className="size-4" aria-hidden="true" />
+                </EditButton>
+              </div>
+            ) : null}
+          </div>
+          <p className="px-5 pt-2 pb-5 text-sm leading-relaxed text-ink-500">
+            <EditableText path={`faq.items.${index}.answer`} />
+          </p>
+        </div>
+      ))}
+      {can ? (
+        <button
+          type="button"
+          data-mb-edit-ui=""
+          onClick={() => edit.send({ type: "faq", op: "add", index: count })}
+          className="flex h-14 items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-brand-200 text-sm font-semibold text-ink-900 transition-colors hover:border-brand-400 hover:bg-brand-50"
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Tambah pertanyaan
+        </button>
+      ) : null}
+    </>
   );
 }

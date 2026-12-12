@@ -167,6 +167,9 @@ export const TEXT_GROUPS: TextGroup[] = [
 
 const TEXT_PATHS = new Set(TEXT_GROUPS.flatMap((group) => group.fields.map((field) => field.path)));
 
+/** Whether a dictionary path is one of the editable texts above. */
+export const isTextPath = (path: string) => TEXT_PATHS.has(path);
+
 /** Current text at a path; the hero headline (a list of animated words) reads as one sentence. */
 export function readText(dict: Dictionary, path: string): string {
   const value = path

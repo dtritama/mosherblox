@@ -16,7 +16,9 @@ import {
 
 import { Container } from "@/components/ui/container";
 import { Reveal } from "@/components/ui/reveal";
-import type { Banner } from "@/lib/banners";
+import { BannerEditStrip } from "@/components/content-edit/banner-edit-strip";
+import { useContentEdit } from "@/components/content-edit/edit-mode";
+import { defaultBanners, type Banner } from "@/lib/banners";
 import { localeHref } from "@/i18n/config";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
@@ -35,6 +37,13 @@ const INTERVAL_MS = 5000;
  * - With a single banner, arrows/dots/autoplay are not rendered.
  */
 export function BannerCarousel({ banners }: { banners: readonly Banner[] }) {
+  const edit = useContentEdit();
+  // The visual editor (/admin/content) shows every banner with edit buttons instead.
+  if (edit.editing && edit.content) return <BannerEditStrip banners={edit.content.banners ?? defaultBanners} />;
+  return <Carousel banners={banners} />;
+}
+
+function Carousel({ banners }: { banners: readonly Banner[] }) {
   const { locale, dict } = useI18n();
   const t = dict.banners;
   const reduceMotion = useReducedMotion();

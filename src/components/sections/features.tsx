@@ -1,3 +1,4 @@
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { BadgePercent, Headphones, ShieldCheck, Zap, type LucideIcon } from "lucide-react";
 
 import { Container } from "@/components/ui/container";
@@ -26,10 +27,10 @@ export async function Features() {
           eyebrow={t.eyebrow}
           title={
             <>
-              {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+              <EditableText path="features.titleStart" /> <span className="text-highlight"><EditableText path="features.titleHighlight" /></span>
             </>
           }
-          description={t.description}
+          description={<EditableText path="features.description" />}
         />
 
         <Stagger className="mt-10 grid gap-4 md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-2">
@@ -60,7 +61,7 @@ export async function Features() {
                       highlight ? "text-2xl sm:text-3xl" : "text-lg",
                     )}
                   >
-                    {feature.title}
+                    <EditableText path={`features.items.${index}.title`} />
                   </h3>
                   <p
                     className={cn(
@@ -68,7 +69,7 @@ export async function Features() {
                       highlight ? "max-w-sm text-ink-700" : "text-ink-500",
                     )}
                   >
-                    {feature.description}
+                    <EditableText path={`features.items.${index}.description`} />
                   </p>
                   {highlight ? <SafetyChecklist items={t.checklist} /> : null}
                 </SpotlightCard>
@@ -79,7 +80,7 @@ export async function Features() {
             <div className="flex h-full flex-col justify-between rounded-3xl bg-brand-100 p-6">
               <p className="text-sm font-medium text-brand-800">{t.waysToPay}</p>
               <p className="mt-4 text-5xl font-extrabold text-brand-600">{ways.length}</p>
-              <p className="mt-2 text-sm text-brand-900/70">{t.waysToPayDescription}</p>
+              <p className="mt-2 text-sm text-brand-900/70"><EditableText path="features.waysToPayDescription" /></p>
             </div>
           </StaggerItem>
         </Stagger>
@@ -96,7 +97,7 @@ function SafetyChecklist({ items }: { items: readonly string[] }) {
           key={index}
           className="flex items-center justify-between rounded-xl bg-white/70 px-4 py-3 text-sm font-medium text-ink-900"
         >
-          {item}
+          <EditableText path={`features.checklist.${index}`} />
           <span
             className="grid size-6 place-items-center rounded-full bg-brand-400 text-xs text-coal"
             aria-hidden="true"

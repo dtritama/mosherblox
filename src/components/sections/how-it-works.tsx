@@ -1,5 +1,6 @@
 "use client";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { m } from "motion/react";
 
 import { Container } from "@/components/ui/container";
@@ -29,7 +30,7 @@ export function HowItWorks() {
           eyebrow={t.eyebrow}
           title={
             <>
-              {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+              <EditableText path="how.titleStart" /> <span className="text-highlight"><EditableText path="how.titleHighlight" /></span>
             </>
           }
         />
@@ -61,8 +62,8 @@ export function HowItWorks() {
               >
                 {String(index + 1).padStart(2, "0")}
               </span>
-              <h3 className="mt-4 text-lg font-bold text-ink-900">{step.title}</h3>
-              <p className="mt-1 text-sm text-ink-500">{step.description}</p>
+              <h3 className="mt-4 text-lg font-bold text-ink-900"><EditableText path={`how.steps.${index}.title`} /></h3>
+              <p className="mt-1 text-sm text-ink-500"><EditableText path={`how.steps.${index}.description`} /></p>
             </m.li>
           ))}
         </ol>

@@ -1,3 +1,4 @@
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { Star } from "lucide-react";
 
 import { ReviewPages } from "@/components/sections/review-pages";
@@ -28,10 +29,10 @@ export async function ReviewsSection() {
             eyebrow={t.eyebrow}
             title={
               <>
-                {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+                <EditableText path="reviews.titleStart" /> <span className="text-highlight"><EditableText path="reviews.titleHighlight" /></span>
               </>
             }
-            description={t.description}
+            description={<EditableText path="reviews.description" />}
           />
           {average !== null ? (
             <p className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-ink-900 ring-1 ring-brand-100">

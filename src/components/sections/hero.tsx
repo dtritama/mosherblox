@@ -1,5 +1,6 @@
 "use client";
 
+import { EditableText, useContentEdit } from "@/components/content-edit/edit-mode";
 import { AnimatePresence, animate, m, useInView, useMotionValue, useReducedMotion, useTransform } from "motion/react";
 import { ArrowRight, BadgeCheck, CheckCircle2, ShoppingBag, UserRound } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -28,6 +29,8 @@ const DECK_INTERVAL = 2800;
  */
 export function Hero({ deliveries }: { deliveries: RecentDeliveries }) {
   const { dict } = useI18n();
+  // In the visual editor the animated headline words become one text field.
+  const { editing } = useContentEdit();
   const hero = dict.hero;
   // A side without completed orders yet shows its sample card.
   const decks = {
@@ -61,7 +64,12 @@ export function Hero({ deliveries }: { deliveries: RecentDeliveries }) {
             id="hero-title"
             className="text-[2.6rem] leading-[1.05] font-extrabold tracking-tight text-ink-900 sm:text-6xl xl:text-7xl"
           >
-            {hero.headline.map((word, index) => (
+            {editing ? (
+              <span className="mx-[0.12em] inline-block">
+                <EditableText path="hero.headline" />
+              </span>
+            ) : null}
+            {(editing ? [] : hero.headline).map((word, index) => (
               <m.span
                 key={`${word}-${index}`}
                 initial={{ opacity: 0, y: 28 }}
@@ -79,7 +87,7 @@ export function Hero({ deliveries }: { deliveries: RecentDeliveries }) {
               transition={{ duration: 0.6, delay: 0.35, ease: EASE }}
               className="block"
             >
-              <span className="animate-underline text-highlight">{hero.highlight}</span>
+              <span className="animate-underline text-highlight"><EditableText path="hero.highlight" /></span>
             </m.span>
           </h1>
 
@@ -89,7 +97,7 @@ export function Hero({ deliveries }: { deliveries: RecentDeliveries }) {
             transition={{ duration: 0.6, delay: 0.45 }}
             className="mx-auto mt-5 max-w-xl text-base text-pretty text-ink-500 sm:text-lg"
           >
-            {hero.description}
+            <EditableText path="hero.description" />
           </m.p>
 
           {siteConfig.ui.showHeroButtons ? (

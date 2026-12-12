@@ -1,3 +1,4 @@
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { LeaderboardTabs } from "@/components/sections/leaderboard-tabs";
 import { RobuxSold } from "@/components/sections/robux-sold";
 import { Container } from "@/components/ui/container";
@@ -23,10 +24,10 @@ export async function LeaderboardSection() {
             eyebrow={t.eyebrow}
             title={
               <>
-                {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+                <EditableText path="leaderboard.titleStart" /> <span className="text-highlight"><EditableText path="leaderboard.titleHighlight" /></span>
               </>
             }
-            description={t.description}
+            description={<EditableText path="leaderboard.description" />}
           />
           {robuxSold && robuxSold.total > 0 ? <RobuxSold total={robuxSold.total} orders={robuxSold.orders} /> : null}
         </div>
