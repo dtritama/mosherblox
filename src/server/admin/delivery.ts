@@ -1,0 +1,272 @@
+import "server-only";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, min, sum } from "drizzle-orm";
+import { getDb, schema } from "@/server/db";
+import { senderBlock, senderCapacity } from "@/lib/delivery/senders";
+import type { DeliveryConfig } from "@/lib/delivery/config";
+import type { DeliveryStatus } from "@/lib/delivery/status";
+import { cookieVaultReady } from "@/server/delivery/sender-cookie";
+import { withTotals } from "@/server/delivery/senders";
+import { AGENT_ONLINE_SECONDS, getDeliveryConfig } from "@/server/delivery/service";
+
+/** Read model for /admin/delivery ("Auto-kirim"). Fresh on every visit: it is a live control panel. */
+
+const { deliveries, deliveryAgents, senderAccounts } = schema;
+
+export interface AdminAgent {
+  id: string;
+  name: string;
+  enabled: boolean;
+  online: boolean;
+  lastSeenAt: string | null;
+  pausedAt: string | null;
+  pauseReason: string | null;
+  failStreak: number;
+  /** Account the phone said it is logged in on. */
+  senderUsername: string | null;
+  appVersion: string | null;
+  sentToday: number;
+  robuxToday: number;
+}
+
+export interface AdminSender {
+  id: string;
+  username: string;
+  robloxUserId: number | null;
+  agentId: string | null;
+  enabled: boolean;
+  hasCookie: boolean;
+  cookieStatus: string | null;
+  cookieCheckedAt: string | null;
+  balance: number | null;
+  balanceAt: string | null;
+  dailyLimit: number | null;
+  monthlyLimit: number | null;
+  sentDay: number;
+  sentMonth: number;
+  limitedUntil: string | null;
+  limitReason: string | null;
+  /** Biggest job it can take now (null = no known cap). */
+  capacity: number | null;
+  block: "disabled" | "limited" | "cookie" | "noPhone" | null;
+}
+
+export interface AdminDeliveryJob {
+  id: string;
+  orderId: string;
+  status: DeliveryStatus;
+  account: string;
+  amount: number;
+  attempts: number;
+  agentName: string | null;
+  senderUsername: string | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  hasShot: boolean;
+  /** Send was tapped at least once: the Robux may have left (check before sending again). */
+  reachedSend: boolean;
+  queuedAt: string;
+  finishedAt: string | null;
+}
+
+export interface DeliveryOverview {
+  config: DeliveryConfig;
+  vaultReady: boolean;
+  queue: {
+    waiting: number;
+    oldestWaitingAt: string | null;
+    working: number;
+    needsAdmin: number;
+    sentToday: number;
+    robuxToday: number;
+    /** Robux sent in the last 3 hours, for "the balance lasts about…". */
+    robuxLast3h: number;
+  };
+  agents: AdminAgent[];
+  senders: AdminSender[];
+  /** failed + needs_check: an admin decides. */
+  problems: AdminDeliveryJob[];
+  /** Latest jobs, any status. */
+  recent: AdminDeliveryJob[];
+}
+
+/** Midnight WIB today. */
+function wibToday(now: Date) {
+  const wib = 7 * 60 * 60_000;
+  const local = new Date(now.getTime() + wib);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()) - wib);
+}
+
+const jobColumns = {
+  id: deliveries.id,
+  orderId: deliveries.orderId,
+  status: deliveries.status,
+  account: deliveries.account,
+  amount: deliveries.amount,
+  attempts: deliveries.attempts,
+  agentName: deliveryAgents.name,
+  senderUsername: senderAccounts.username,
+  errorCode: deliveries.errorCode,
+  errorMessage: deliveries.errorMessage,
+  screenshot: deliveries.screenshot,
+  sendingAt: deliveries.sendingAt,
+  queuedAt: deliveries.queuedAt,
+  finishedAt: deliveries.finishedAt,
+};
+
+function jobsQuery() {
+  return getDb()
+    .select(jobColumns)
+    .from(deliveries)
+    .leftJoin(deliveryAgents, eq(deliveryAgents.id, deliveries.agentId))
+    .leftJoin(senderAccounts, eq(senderAccounts.id, deliveries.senderAccountId));
+}
+
+const toJob = (row: Awaited<ReturnType<typeof jobsQuery>>[number]): AdminDeliveryJob => ({
+  id: row.id,
+  orderId: row.orderId,
+  status: row.status,
+  account: row.account,
+  amount: row.amount,
+  attempts: row.attempts,
+  agentName: row.agentName,
+  senderUsername: row.senderUsername,
+  errorCode: row.errorCode,
+  errorMessage: row.errorMessage,
+  hasShot: Boolean(row.screenshot),
+  reachedSend: row.sendingAt !== null,
+  queuedAt: row.queuedAt.toISOString(),
+  finishedAt: row.finishedAt?.toISOString() ?? null,
+});
+
+export async function getDeliveryOverview(): Promise<DeliveryOverview> {
+  const db = getDb();
+  const now = new Date();
+  const today = wibToday(now);
+  const sentToday = and(eq(deliveries.status, "sent"), gte(deliveries.finishedAt, today));
+
+  const [
+    config,
+    [queued],
+    [working],
+    [needsAdmin],
+    [doneToday],
+    [last3h],
+    agentRows,
+    perAgent,
+    senderRows,
+    problems,
+    recent,
+  ] = await Promise.all([
+    getDeliveryConfig(),
+    db
+      .select({ n: count(), oldest: min(deliveries.queuedAt) })
+      .from(deliveries)
+      .where(eq(deliveries.status, "queued")),
+    db
+      .select({ n: count() })
+      .from(deliveries)
+      .where(inArray(deliveries.status, ["claimed", "sending"])),
+    db
+      .select({ n: count() })
+      .from(deliveries)
+      .where(inArray(deliveries.status, ["failed", "needs_check"])),
+    db
+      .select({ n: count(), robux: sum(deliveries.amount).mapWith(Number) })
+      .from(deliveries)
+      .where(sentToday),
+    db
+      .select({ robux: sum(deliveries.amount).mapWith(Number) })
+      .from(deliveries)
+      .where(and(eq(deliveries.status, "sent"), gte(deliveries.finishedAt, new Date(now.getTime() - 3 * 3_600_000)))),
+    db.select().from(deliveryAgents).orderBy(asc(deliveryAgents.createdAt)),
+    db
+      .select({ id: deliveries.agentId, n: count(), robux: sum(deliveries.amount).mapWith(Number) })
+      .from(deliveries)
+      .where(and(sentToday, isNotNull(deliveries.agentId)))
+      .groupBy(deliveries.agentId),
+    db.select().from(senderAccounts).orderBy(asc(senderAccounts.createdAt)),
+    jobsQuery()
+      .where(inArray(deliveries.status, ["failed", "needs_check"]))
+      .orderBy(asc(deliveries.queuedAt))
+      .limit(100),
+    jobsQuery().orderBy(desc(deliveries.updatedAt)).limit(15),
+  ]);
+
+  const onlineSince = now.getTime() - AGENT_ONLINE_SECONDS * 1000;
+  const agentStats = new Map(perAgent.map((row) => [row.id, row]));
+  const states = await withTotals(senderRows, now);
+
+  return {
+    config,
+    vaultReady: cookieVaultReady(),
+    queue: {
+      waiting: queued?.n ?? 0,
+      oldestWaitingAt: queued?.oldest ? new Date(queued.oldest).toISOString() : null,
+      working: working?.n ?? 0,
+      needsAdmin: needsAdmin?.n ?? 0,
+      sentToday: doneToday?.n ?? 0,
+      robuxToday: doneToday?.robux ?? 0,
+      robuxLast3h: last3h?.robux ?? 0,
+    },
+    agents: agentRows.map((agent) => ({
+      id: agent.id,
+      name: agent.name,
+      enabled: agent.enabled,
+      online: agent.enabled && !!agent.lastSeenAt && agent.lastSeenAt.getTime() >= onlineSince,
+      lastSeenAt: agent.lastSeenAt?.toISOString() ?? null,
+      pausedAt: agent.pausedAt?.toISOString() ?? null,
+      pauseReason: agent.pauseReason,
+      failStreak: agent.failStreak,
+      senderUsername: agent.senderUsername,
+      appVersion: agent.appVersion,
+      sentToday: agentStats.get(agent.id)?.n ?? 0,
+      robuxToday: agentStats.get(agent.id)?.robux ?? 0,
+    })),
+    senders: senderRows.map((row, index) => {
+      const state = states[index];
+      const capacity = senderCapacity(state, now);
+      return {
+        id: row.id,
+        username: row.username,
+        robloxUserId: row.robloxUserId,
+        agentId: row.agentId,
+        enabled: row.enabled,
+        hasCookie: Boolean(row.cookie),
+        cookieStatus: row.cookieStatus,
+        cookieCheckedAt: row.cookieCheckedAt?.toISOString() ?? null,
+        balance: row.balance,
+        balanceAt: row.balanceAt?.toISOString() ?? null,
+        dailyLimit: row.dailyLimit,
+        monthlyLimit: row.monthlyLimit,
+        sentDay: state.sentDay,
+        sentMonth: state.sentMonth,
+        limitedUntil: row.limitedUntil && row.limitedUntil > now ? row.limitedUntil.toISOString() : null,
+        limitReason: row.limitReason,
+        capacity: Number.isFinite(capacity) ? capacity : null,
+        block: senderBlock(state, now) ?? (row.agentId ? null : "noPhone"),
+      };
+    }),
+    problems: problems.map(toJob),
+    recent: recent.map(toJob),
+  };
+}
+
+/** Agent screenshot file of a job (admin route). */
+export async function getJobShot(deliveryId: string): Promise<string | null> {
+  const [row] = await getDb()
+    .select({ screenshot: deliveries.screenshot })
+    .from(deliveries)
+    .where(eq(deliveries.id, deliveryId))
+    .limit(1);
+  return row?.screenshot ?? null;
+}
+
+/** Sum of every account's balance (for "lasts about"), counting only accounts that can send. */
+export const totalSendableBalance = (senders: AdminSender[]) =>
+  senders.filter((sender) => !sender.block).reduce((total, sender) => total + (sender.balance ?? 0), 0);
+
+/** The bot's job for one order (order page), or null. */
+export async function getOrderDelivery(orderId: string): Promise<AdminDeliveryJob | null> {
+  const [row] = await jobsQuery().where(eq(deliveries.orderId, orderId)).limit(1);
+  return row ? toJob(row) : null;
+}

@@ -28,9 +28,13 @@ const {
   paymentClaimedMessage,
   postToDiscord,
   reviewMessage,
+  senderCookieMessage,
+  senderRefusedMessage,
   vouchMessage,
 } = await import("@/server/notify/discord");
-const { getAgentForNotice, getDeliveryForNotice, watchDeliveries } = await import("@/server/delivery/service");
+const { getAgentForNotice, getDeliveryForNotice, getSenderForNotice, watchDeliveries } =
+  await import("@/server/delivery/service");
+const { refreshDueSenders } = await import("@/server/delivery/senders");
 const { getApprovedReviewForDiscord } = await import("@/server/reviews");
 const { fetchAvatarUrls } = await import("@/server/roblox/users");
 const { purgeFinishedLogins } = await import("@/server/orders/login-vault");
@@ -67,6 +71,15 @@ const BACKLOG_MINUTES = 10;
 let lastBacklogPing = 0;
 await boss.schedule(QUEUES.watchDeliveries, "* * * * *", null, { tz: "Asia/Jakarta" });
 await boss.work(QUEUES.watchDeliveries, async () => {
+  // Sender accounts with a cookie: login still valid, real balance (every few minutes each).
+  const senders = await refreshDueSenders().catch((error: unknown) => {
+    console.error(new Date().toISOString(), "[worker] sender check failed", error);
+    return { checked: 0, invalid: [] as string[] };
+  });
+  for (const username of senders.invalid) {
+    log(`delivery: cookie of @${username} no longer works`);
+    await boss.send(QUEUES.notify, { kind: "senderCookie", username } satisfies NotifyJob);
+  }
   const watch = await watchDeliveries();
   if (watch.requeued > 0) log(`delivery: ${watch.requeued} job(s) back in the queue (lease over)`);
   for (const deliveryId of watch.problems) {
@@ -121,6 +134,18 @@ await boss.work<NotifyJob>(QUEUES.notify, async ([job]) => {
     if (!agent?.pausedAt) return; // resumed meanwhile
     await postToDiscord(webhook, agentPausedMessage(agent));
     return log(`notified Discord: agent ${agent.name} paused`);
+  }
+  if (job.data.kind === "senderRefused") {
+    if (!webhook) return;
+    const sender = await getSenderForNotice(job.data.senderId);
+    if (!sender) return;
+    await postToDiscord(webhook, senderRefusedMessage(sender));
+    return log(`notified Discord: sender @${sender.username} refused`);
+  }
+  if (job.data.kind === "senderCookie") {
+    if (!webhook) return;
+    await postToDiscord(webhook, senderCookieMessage(job.data.username));
+    return log(`notified Discord: cookie of @${job.data.username}`);
   }
   if (job.data.kind === "deliveryBacklog") {
     if (!webhook) return;

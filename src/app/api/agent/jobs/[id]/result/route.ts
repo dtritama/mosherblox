@@ -39,6 +39,7 @@ export async function POST(request: Request, { params }: RouteContext<"/api/agen
       if (result.completed) await notifyTeam({ kind: "orderCompleted", orderId: result.orderId });
       if (result.problem) await notifyTeam({ kind: "deliveryProblem", deliveryId: id });
       if (result.agentPaused) await notifyTeam({ kind: "agentPaused", agentId: agent.id });
+      if (result.senderRefused) await notifyTeam({ kind: "senderRefused", senderId: result.senderRefused });
     });
     return json({ ok: true, status: result.status });
   });

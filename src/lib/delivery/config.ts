@@ -2,7 +2,7 @@ import { robuxConfig } from "@/data/robux";
 
 /**
  * Automatic delivery switches (one JSON row in `settings`, key DELIVERY_CONFIG_KEY). Edited in
- * /admin/settings (phase 2); until then the defaults below apply: off, and dry run on.
+ * /admin/delivery ("Auto-kirim"); until saved the defaults below apply: off, and dry run on.
  */
 export interface DeliveryConfig {
   /** Queue Send Username orders by themselves when an admin marks them paid. */

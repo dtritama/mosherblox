@@ -22,3 +22,6 @@ export const orderConfig = {
   proofMaxBytes: 4 * 1024 * 1024,
   proofTypes: ["image/jpeg", "image/png", "image/webp"],
 } as const;
+
+/** Most orders an admin can mark paid in one go ("Tandai dibayar" in the order list). */
+export const BULK_PAID_MAX = 50;

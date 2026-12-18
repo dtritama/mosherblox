@@ -1,7 +1,7 @@
 "use server";
 
 import { updateTag } from "next/cache";
-import { orderConfig } from "@/data/orders";
+import { BULK_PAID_MAX, orderConfig } from "@/data/orders";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { STATS_TAG } from "@/server/stats";
@@ -69,48 +69,97 @@ export async function setOrderStatusAction(_prev: StatusState, formData: FormDat
   // Failing an order is what the buyer asks support about: always say why.
   if (to === "failed" && !note) return { error: "noteRequired" };
   try {
-    await transitionOrder(orderId, to, {
-      actor: "admin",
-      adminId: admin.id,
-      note: note || undefined,
+    const { siblings } = await changeStatus(admin.id, orderId, from, to, {
+      note,
       // Only when the form said so: an outdated admin page still promises "admin only".
       buyerNote: to === "failed" || (to === "completed" && formData.get("buyerNote") === "1"),
-      expectedFrom: from,
     });
-    // A group is one payment: confirming or rejecting it moves the group's other unpaid orders too.
-    const siblings =
-      from === "pending" && (to === "paid" || to === "failed")
-        ? await transitionGroupSiblings(orderId, to, {
-            adminId: admin.id,
-            note: to === "failed" ? note : undefined,
-            buyerNote: to === "failed",
-          })
-        : [];
-    // Paid Send Username orders go to the delivery bot (if auto-send is on), lead first. After the
-    // response: the admin's click never waits on the queue, and a queue problem never fails it.
-    if (to === "paid") {
-      after(async () => {
-        try {
-          const results = await queueDeliveries([orderId, ...siblings], { adminId: admin.id });
-          for (const result of results) if (result.queued) console.log(`[delivery] queued ${result.orderId}`);
-        } catch (error) {
-          console.error("[delivery] queueing failed", orderId, error);
-        }
-      });
-    }
-    // A completed order changes the Robux stock, the success counter and the leaderboard.
-    if (to === "completed") {
-      updateTag("settings");
-      updateTag(STATS_TAG);
-      // Vouch in the public Discord channel; after the response, so Discord never slows the admin down.
-      after(() => notifyTeam({ kind: "orderCompleted", orderId }));
-    }
+    if (to === "paid") queueAfterPaid([orderId, ...siblings], admin.id);
     return { ok: true };
   } catch (error) {
     if (error instanceof OrderTransitionError) return { error: "notAllowed" };
     console.error("[admin] status change failed", error);
     return { error: "unavailable" };
   }
+}
+
+/** One status change, exactly as the order page does it (group siblings, stock, stats, vouch). */
+async function changeStatus(
+  adminId: string,
+  orderId: string,
+  from: OrderStatus,
+  to: OrderStatus,
+  { note, buyerNote }: { note: string; buyerNote: boolean },
+) {
+  await transitionOrder(orderId, to, {
+    actor: "admin",
+    adminId,
+    note: note || undefined,
+    buyerNote,
+    expectedFrom: from,
+  });
+  // A group is one payment: confirming or rejecting it moves the group's other unpaid orders too.
+  const siblings =
+    from === "pending" && (to === "paid" || to === "failed")
+      ? await transitionGroupSiblings(orderId, to, {
+          adminId,
+          note: to === "failed" ? note : undefined,
+          buyerNote: to === "failed",
+        })
+      : [];
+  // A completed order changes the Robux stock, the success counter and the leaderboard.
+  if (to === "completed") {
+    updateTag("settings");
+    updateTag(STATS_TAG);
+    // Vouch in the public Discord channel; after the response, so Discord never slows the admin down.
+    after(() => notifyTeam({ kind: "orderCompleted", orderId }));
+  }
+  return { siblings };
+}
+
+/**
+ * Paid Send Username orders go to the delivery bot (if auto-send is on), in this order. After the
+ * response: the admin's click never waits on the queue, and a queue problem never fails it.
+ */
+function queueAfterPaid(orderIds: string[], adminId: string) {
+  after(async () => {
+    try {
+      const results = await queueDeliveries(orderIds, { adminId });
+      for (const result of results) if (result.queued) console.log(`[delivery] queued ${result.orderId}`);
+    } catch (error) {
+      console.error("[delivery] queueing failed", orderIds[0], error);
+    }
+  });
+}
+
+export type BulkPaidState = { ok?: boolean; paid?: number; failed?: number; error?: "invalid" | "unavailable" };
+
+/**
+ * "Tandai dibayar" for several orders the buyer said they paid ("Perlu dicek"). Each goes through the
+ * same path as the order page (pending → paid, group siblings too, then the bot queue), oldest
+ * first. An order that moved meanwhile (or was a sibling already marked) is skipped and counted.
+ */
+export async function markPaidBulkAction(orderIds: string[]): Promise<BulkPaidState> {
+  const admin = await requireAdmin();
+  if (!Array.isArray(orderIds) || orderIds.length === 0 || orderIds.length > BULK_PAID_MAX) return { error: "invalid" };
+  const ids = [...new Set(orderIds.map((id) => normalizeOrderId(str(typeof id === "string" ? id : "", 32))))];
+  if (ids.some((id) => !id)) return { error: "invalid" };
+  const queued: string[] = [];
+  let paid = 0;
+  let failed = 0;
+  for (const orderId of ids) {
+    if (queued.includes(orderId)) continue; // already paid as part of an earlier group
+    try {
+      const { siblings } = await changeStatus(admin.id, orderId, "pending", "paid", { note: "", buyerNote: false });
+      queued.push(orderId, ...siblings);
+      paid += 1 + siblings.length;
+    } catch (error) {
+      if (!(error instanceof OrderTransitionError)) console.error("[admin] bulk paid failed", orderId, error);
+      failed += 1;
+    }
+  }
+  if (queued.length) queueAfterPaid(queued, admin.id);
+  return { ok: true, paid, failed };
 }
 
 export type ReviewModerationState = { ok?: boolean; error?: "notFound" | "unavailable" };

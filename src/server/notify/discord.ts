@@ -388,3 +388,49 @@ export function deliveryBacklogMessage(info: { waiting: number; oldestMinutes: n
     ],
   };
 }
+
+/** The switcher moved on from an account: the team may want to top it up or check it. No tag. */
+export function senderRefusedMessage(sender: {
+  username: string;
+  balance: number | null;
+  limitedUntil: Date | null;
+  limitReason: string | null;
+}) {
+  const limited = sender.limitedUntil !== null && sender.limitedUntil > new Date();
+  return {
+    username: "MOSHERBLOX",
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: `Akun pengirim @${sender.username} ${limited ? "kena limit" : "saldonya kurang"}`,
+        description: limited
+          ? `${sender.limitReason ? `${md(sender.limitReason)}. ` : ""}Akun ini diistirahatkan sampai <t:${Math.floor(sender.limitedUntil!.getTime() / 1000)}:f>, pesanan dikirim dari akun lain.`
+          : `Saldo sekarang ${sender.balance === null ? "tidak diketahui" : `${formatNumber(sender.balance, "id")} Robux`}. Pesanan yang lebih besar dikirim dari akun lain. Isi ulang kalau perlu.`,
+        color: PINK,
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+/** The stored cookie no longer logs in: tags the team (the account may be logged out on the phone too). */
+export function senderCookieMessage(username: string, mentions: Mentions = mentionTargets()) {
+  return {
+    username: "MOSHERBLOX",
+    content: [
+      ...mentions.roles.map((id) => `<@&${id}>`),
+      ...mentions.users.map((id) => `<@${id}>`),
+      `Cookie akun pengirim **@${md(username)}** tidak berlaku lagi.`,
+    ].join(" "),
+    allowed_mentions: { parse: [], roles: mentions.roles, users: mentions.users },
+    embeds: [
+      {
+        title: `Cookie @${username} tidak berlaku`,
+        description:
+          "Roblox mengeluarkan sesi ini (logout, ganti password, atau dianggap login baru). Akun ini tidak dipakai mengirim sampai cookie baru dimasukkan di Admin → Pengiriman. Cek juga apakah HP-nya masih login.",
+        color: PINK,
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}

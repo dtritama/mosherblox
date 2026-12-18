@@ -7,7 +7,14 @@ import { adminCopy } from "@/app/admin/copy";
 import { AdminShell } from "@/components/admin/admin-shell";
 import { ExportOrders } from "@/components/admin/export-orders";
 import { LiveOrders } from "@/components/admin/live-orders";
-import { formatAdminDate, formatWhatsapp, PreorderBadge, StatusBadge } from "@/components/admin/status-badge";
+import { BulkCheckbox, BulkPaid } from "@/components/admin/bulk-paid";
+import {
+  DeliveryBadge,
+  formatAdminDate,
+  formatWhatsapp,
+  PreorderBadge,
+  StatusBadge,
+} from "@/components/admin/status-badge";
 import { formatIDR, interpolate } from "@/i18n/format";
 import { cn } from "@/lib/utils";
 import {
@@ -146,10 +153,7 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/admin">["sea
             {filter === "check" && !q ? t.emptyCheck : t.empty}
           </p>
         ) : (
-          <>
-            <OrderTable items={items} groupSizes={groupSizes} />
-            <OrderCards items={items} groupSizes={groupSizes} />
-          </>
+          <OrderList items={items} groupSizes={groupSizes} selectable={filter === "check"} />
         )}
       </section>
 
@@ -167,6 +171,27 @@ async function Orders({ searchParams }: { searchParams: PageProps<"/admin">["sea
     </AdminShell>
   );
 }
+
+/** "Perlu dicek": tick boxes + "Tandai dibayar" for several orders at once. */
+function OrderList({
+  items,
+  groupSizes,
+  selectable,
+}: {
+  items: AdminOrderListItem[];
+  groupSizes: Record<string, number>;
+  selectable: boolean;
+}) {
+  const list = (
+    <>
+      <OrderTable items={items} groupSizes={groupSizes} selectable={selectable} />
+      <OrderCards items={items} groupSizes={groupSizes} selectable={selectable} />
+    </>
+  );
+  return selectable ? <BulkPaid>{list}</BulkPaid> : list;
+}
+
+const bulk = adminCopy.autoDelivery.bulk;
 
 function PageLink({ href, label, icon }: { href: string | null; label: string; icon: "prev" | "next" }) {
   const Icon = icon === "prev" ? ChevronLeft : ChevronRight;
@@ -266,13 +291,26 @@ const groupClaim = (members: AdminOrderListItem[]) =>
   members.find((m) => m.status === "pending" && m.paymentStatus === "submitted");
 
 /** Desktop: a real table. Each ID links to the order. */
-function OrderTable({ items, groupSizes }: { items: AdminOrderListItem[]; groupSizes: Record<string, number> }) {
+function OrderTable({
+  items,
+  groupSizes,
+  selectable,
+}: {
+  items: AdminOrderListItem[];
+  groupSizes: Record<string, number>;
+  selectable: boolean;
+}) {
   const c = t.columns;
   return (
     <div className="hidden overflow-hidden rounded-[1.75rem] border border-brand-100 bg-white md:block">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-brand-100 bg-brand-50/60 text-xs font-semibold tracking-wider text-ink-500 uppercase">
           <tr>
+            {selectable ? (
+              <th scope="col" className="w-14 py-3 pl-3">
+                <span className="sr-only">{bulk.markPaid}</span>
+              </th>
+            ) : null}
             <th scope="col" className="px-5 py-3">
               {c.id}
             </th>
@@ -296,7 +334,7 @@ function OrderTable({ items, groupSizes }: { items: AdminOrderListItem[]; groupS
         {toEntries(items, groupSizes).map((entry) =>
           entry.kind === "order" ? (
             <tbody key={entry.item.id} className="border-t border-brand-100 first-of-type:border-t-0">
-              <OrderRow item={entry.item} />
+              <OrderRow item={entry.item} selectable={selectable} />
             </tbody>
           ) : (
             <tbody
@@ -305,6 +343,16 @@ function OrderTable({ items, groupSizes }: { items: AdminOrderListItem[]; groupS
               aria-label={interpolate(adminCopy.group.listTitle, { count: entry.size })}
             >
               <tr className="bg-sky-50/70 dark:bg-sky-400/10">
+                {selectable ? (
+                  <td className="py-3 pl-3">
+                    <BulkCheckbox
+                      id={entry.id}
+                      total={entry.total}
+                      orders={entry.size}
+                      label={interpolate(bulk.selectGroup, { id: entry.id })}
+                    />
+                  </td>
+                ) : null}
                 <td colSpan={4} className="px-5 py-3">
                   <GroupHeading group={entry} />
                 </td>
@@ -317,7 +365,7 @@ function OrderTable({ items, groupSizes }: { items: AdminOrderListItem[]; groupS
                 </td>
               </tr>
               {entry.members.map((item) => (
-                <OrderRow key={item.id} item={item} member />
+                <OrderRow key={item.id} item={item} member selectable={selectable} />
               ))}
             </tbody>
           ),
@@ -327,7 +375,15 @@ function OrderTable({ items, groupSizes }: { items: AdminOrderListItem[]; groupS
   );
 }
 
-function OrderRow({ item, member = false }: { item: AdminOrderListItem; member?: boolean }) {
+function OrderRow({
+  item,
+  member = false,
+  selectable = false,
+}: {
+  item: AdminOrderListItem;
+  member?: boolean;
+  selectable?: boolean;
+}) {
   return (
     <tr
       className={cn(
@@ -335,6 +391,14 @@ function OrderRow({ item, member = false }: { item: AdminOrderListItem; member?:
         member && "border-t border-sky-100 dark:border-sky-400/15",
       )}
     >
+      {selectable ? (
+        <td className="py-3 pl-3">
+          {/* A group's members are ticked together, on the group row. */}
+          {member ? null : (
+            <BulkCheckbox id={item.id} total={item.total} label={interpolate(bulk.select, { id: item.id })} />
+          )}
+        </td>
+      ) : null}
       <td className={cn("px-5 py-3", member && "border-l-4 border-sky-300 pl-4 dark:border-sky-400/60")}>
         <Link
           href={`/admin/orders/${item.id}`}
@@ -365,6 +429,7 @@ function OrderRow({ item, member = false }: { item: AdminOrderListItem; member?:
       <td className="px-5 py-3">
         <div className="flex flex-col items-start gap-1">
           <StatusBadge status={item.status} />
+          {item.delivery ? <DeliveryBadge status={item.delivery} /> : null}
           {item.isPreorder ? <PreorderBadge /> : null}
           {member ? null : <PaymentFlags item={item} />}
         </div>
@@ -374,13 +439,28 @@ function OrderRow({ item, member = false }: { item: AdminOrderListItem; member?:
 }
 
 /** Phone: one card per order (the whole card is the link); a group is one card holding its orders. */
-function OrderCards({ items, groupSizes }: { items: AdminOrderListItem[]; groupSizes: Record<string, number> }) {
+function OrderCards({
+  items,
+  groupSizes,
+  selectable,
+}: {
+  items: AdminOrderListItem[];
+  groupSizes: Record<string, number>;
+  selectable: boolean;
+}) {
   return (
     <ul className="grid gap-3 md:hidden">
       {toEntries(items, groupSizes).map((entry) =>
         entry.kind === "order" ? (
-          <li key={entry.item.id}>
-            <OrderCard item={entry.item} className="rounded-2xl border border-brand-100" />
+          <li key={entry.item.id} className={cn(selectable && "flex items-start gap-1")}>
+            {selectable ? (
+              <BulkCheckbox
+                id={entry.item.id}
+                total={entry.item.total}
+                label={interpolate(bulk.select, { id: entry.item.id })}
+              />
+            ) : null}
+            <OrderCard item={entry.item} className="min-w-0 flex-1 rounded-2xl border border-brand-100" />
           </li>
         ) : (
           <li
@@ -389,6 +469,14 @@ function OrderCards({ items, groupSizes }: { items: AdminOrderListItem[]; groupS
           >
             <div className="bg-sky-50/70 px-4 py-3 dark:bg-sky-400/10">
               <div className="flex items-start justify-between gap-3">
+                {selectable ? (
+                  <BulkCheckbox
+                    id={entry.id}
+                    total={entry.total}
+                    orders={entry.size}
+                    label={interpolate(bulk.selectGroup, { id: entry.id })}
+                  />
+                ) : null}
                 <GroupHeading group={entry} />
                 <div className="shrink-0 text-right">
                   <span className="block text-xs text-ink-500">{adminCopy.group.listTotal}</span>
@@ -437,6 +525,7 @@ function OrderCard({
         <span className="font-mono font-bold tracking-wide text-ink-900">{item.id}</span>
         <span className="flex flex-col items-end gap-1">
           <StatusBadge status={item.status} />
+          {item.delivery ? <DeliveryBadge status={item.delivery} /> : null}
           {item.isPreorder ? <PreorderBadge /> : null}
         </span>
       </div>

@@ -239,7 +239,15 @@ Rules:
   `/api/agent/*`: claim (SKIP LOCKED, balance-aware) → "sending" (order → processing; never re-sent automatically
   after this) → result with screenshot; only a proven send completes the order (screenshot = bukti pengiriman).
   Unclear / refused → `needs_check` / `failed` + team ping. An admin handling the order by hand cancels jobs not yet
-  at Send (`transitionOrder`). Worker `delivery.watch`: leases, stuck sends, backlog. Rules: `lib/delivery/status.ts`.
+  at Send (`transitionOrder`). Worker `delivery.watch`: leases, stuck sends, backlog, sender cookie checks. Rules:
+  `lib/delivery/status.ts`. **Admin → Auto-kirim** (`/admin/delivery`, owner edits, staff handle problem jobs): switches,
+  phones, **sender accounts** (`sender_accounts`: limits 5.000/24 h + 10.000/30 days, optional `.ROBLOSECURITY` cookie
+  encrypted with a key derived from `LOGIN_DATA_KEY`, write-only, never logged) and the **switcher**
+  (`lib/delivery/senders.ts`): each job gets the account that can still pay for it; Roblox refusing for the sender's
+  limit/balance with an unchanged balance puts the job back for another account. Sent totals = our own deliveries
+  (no Roblox API for them). Order page: "Auto-kirim" card (`order-auto-delivery.tsx`); order list: "Bot: …" badge,
+  "Bot perlu dicek" filter (`bot`), and on "Perlu dicek" tick boxes + "Tandai dibayar" (`bulk-paid.tsx`,
+  `markPaidBulkAction`, max `BULK_PAID_MAX` = 50) — each order goes through the same path as the single button.
 - Order IDs: `MB-` + 8 chars from an unambiguous alphabet (`lib/orders/order-id.ts`).
 - Server Components by default; `"use client"` only for interactivity. Motion via `LazyMotion` +
   `m.*` components, `MotionConfig reducedMotion="user"`.

@@ -6,6 +6,7 @@ import { getDeliveriesVersion } from "@/server/delivery/service";
 import { deliveryProofUrl } from "@/server/payments/proof-storage";
 import { getDb, schema } from "@/server/db";
 import type { OrderStatus, PaymentStatus } from "@/lib/orders/types";
+import type { DeliveryStatus } from "@/lib/delivery/status";
 import type { ExportRange } from "@/lib/export-period";
 import { normalizeWhatsapp } from "@/lib/validation";
 
@@ -14,11 +15,15 @@ import { normalizeWhatsapp } from "@/lib/validation";
  * Returned shapes are plain objects (dates as ISO strings) — only what the pages show.
  */
 
-const { orders, payments, orderEvents, admins } = schema;
+const { orders, payments, orderEvents, admins, deliveries } = schema;
 
-/** "check" = pending orders where the buyer pressed "Saya sudah bayar": the admin's to-do list. "preorder" = paid (or said so) pre-orders still to be delivered. */
+/**
+ * "check" = pending orders where the buyer pressed "Saya sudah bayar": the admin's to-do list. "preorder" = paid (or
+ * said so) pre-orders still to be delivered. "bot" = orders whose automatic delivery failed or needs a check.
+ */
 export const ADMIN_FILTERS = [
   "check",
+  "bot",
   "preorder",
   "pending",
   "paid",
@@ -51,6 +56,8 @@ export interface AdminOrderListItem {
   groupId: string | null;
   /** What the buyer pays once for the whole group (same on every member). */
   groupTotal: number | null;
+  /** The delivery bot's job for this order (Send Username with auto-send), if any. */
+  delivery: DeliveryStatus | null;
 }
 
 /** Latest payment per order (one row per order). */
@@ -74,8 +81,19 @@ function openPreorders(lp: ReturnType<typeof latestPayments>) {
   );
 }
 
+/** Orders whose bot delivery failed or is unclear: a person decides (Admin → Auto-kirim). */
+const botProblems = () =>
+  inArray(
+    orders.id,
+    getDb()
+      .select({ id: deliveries.orderId })
+      .from(deliveries)
+      .where(inArray(deliveries.status, ["failed", "needs_check"])),
+  );
+
 function filterWhere(filter: AdminFilter, lp: ReturnType<typeof latestPayments>): SQL | undefined {
   if (filter === "all") return undefined;
+  if (filter === "bot") return botProblems();
   if (filter === "check") return and(eq(orders.status, "pending"), eq(lp.status, "submitted"));
   if (filter === "preorder") return openPreorders(lp);
   return eq(orders.status, filter);
@@ -101,9 +119,10 @@ export async function listOrders({ filter, q, page }: { filter: AdminFilter; q: 
 
   const [rows, [{ total }]] = await Promise.all([
     db
-      .select({ order: orders, paymentStatus: lp.status, proofPath: lp.proofPath })
+      .select({ order: orders, paymentStatus: lp.status, proofPath: lp.proofPath, delivery: deliveries.status })
       .from(orders)
       .leftJoin(lp, eq(lp.orderId, orders.id))
+      .leftJoin(deliveries, eq(deliveries.orderId, orders.id))
       .where(where)
       // Oldest first in the to-do lists (first come, first served); newest first elsewhere.
       .orderBy(filter === "check" || filter === "preorder" ? asc(orders.createdAt) : desc(orders.createdAt))
@@ -112,7 +131,7 @@ export async function listOrders({ filter, q, page }: { filter: AdminFilter; q: 
     db.select({ total: count() }).from(orders).leftJoin(lp, eq(lp.orderId, orders.id)).where(where),
   ]);
 
-  const items: AdminOrderListItem[] = rows.map(({ order, paymentStatus, proofPath }) => ({
+  const items: AdminOrderListItem[] = rows.map(({ order, paymentStatus, proofPath, delivery }) => ({
     id: order.id,
     status: order.status,
     createdAt: order.createdAt.toISOString(),
@@ -126,6 +145,7 @@ export async function listOrders({ filter, q, page }: { filter: AdminFilter; q: 
     isPreorder: order.isPreorder,
     groupId: order.groupId,
     groupTotal: order.groupTotal,
+    delivery: delivery ?? null,
   }));
 
   // How many accounts each group on this page has in all (a filter or page may show only some).
@@ -177,7 +197,7 @@ export async function getOrdersVersion(): Promise<string> {
 export async function countByFilter(): Promise<Record<AdminFilter, number>> {
   const db = getDb();
   const lp = latestPayments();
-  const [byStatus, [{ check }], [{ preorder }]] = await Promise.all([
+  const [byStatus, [{ check }], [{ preorder }], [{ bot }]] = await Promise.all([
     db.select({ status: orders.status, n: count() }).from(orders).groupBy(orders.status),
     db
       .select({ check: count() })
@@ -185,6 +205,10 @@ export async function countByFilter(): Promise<Record<AdminFilter, number>> {
       .innerJoin(lp, eq(lp.orderId, orders.id))
       .where(and(eq(orders.status, "pending"), eq(lp.status, "submitted"))),
     db.select({ preorder: count() }).from(orders).leftJoin(lp, eq(lp.orderId, orders.id)).where(openPreorders(lp)),
+    db
+      .select({ bot: count() })
+      .from(deliveries)
+      .where(inArray(deliveries.status, ["failed", "needs_check"])),
   ]);
   const result = Object.fromEntries(ADMIN_FILTERS.map((f) => [f, 0])) as Record<AdminFilter, number>;
   for (const { status, n } of byStatus) {
@@ -193,6 +217,7 @@ export async function countByFilter(): Promise<Record<AdminFilter, number>> {
   }
   result.check = check;
   result.preorder = preorder;
+  result.bot = bot;
   return result;
 }
 

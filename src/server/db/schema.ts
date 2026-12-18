@@ -374,6 +374,40 @@ export const deliveryAgents = pgTable("delivery_agents", {
   updatedAt: updatedAt(),
 });
 
+/**
+ * A Roblox account that sends Robux (has Roblox Plus). Logged in on one agent's phone; the agent is
+ * told which account to use for each job, so the queue can switch to another account when one hits
+ * its limit or runs low. The `.ROBLOSECURITY` cookie is optional: with it the server checks the
+ * login and balance itself. It is AES-256-GCM encrypted (server/delivery/cookie-vault.ts), never
+ * shown again, never logged, and only sent to roblox.com.
+ */
+export const senderAccounts = pgTable("sender_accounts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** Roblox username (from the cookie check, or typed by the admin). */
+  username: text("username").notNull().unique(),
+  robloxUserId: bigint("roblox_user_id", { mode: "number" }),
+  /** The phone it is logged in on (null = not assigned: gets no jobs). */
+  agentId: uuid("agent_id").references(() => deliveryAgents.id, { onDelete: "set null" }),
+  enabled: boolean("enabled").notNull().default(true),
+  /** Encrypted .ROBLOSECURITY (base64 of iv + ciphertext + tag). */
+  cookie: text("cookie"),
+  /** ok | invalid (Roblox logged it out) | error (Roblox unreachable) | null (never checked). */
+  cookieStatus: text("cookie_status"),
+  cookieCheckedAt: timestamp("cookie_checked_at", { withTimezone: true }),
+  /** Robux on the account: from the cookie check or the agent's report, whichever is newer. */
+  balance: integer("balance"),
+  balanceAt: timestamp("balance_at", { withTimezone: true }),
+  /** Roblox's send limits for this account (5.000 / 10.000 with 2-Step Verification). Null = no limit. */
+  dailyLimit: integer("daily_limit"),
+  monthlyLimit: integer("monthly_limit"),
+  /** Roblox refused because of a limit: skipped until then (an admin can clear it). */
+  limitedUntil: timestamp("limited_until", { withTimezone: true }),
+  limitReason: text("limit_reason"),
+  updatedBy: uuid("updated_by").references(() => admins.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 export const deliveries = pgTable(
   "deliveries",
   {
@@ -391,6 +425,8 @@ export const deliveries = pgTable(
     /** Dry run: the agent stops before the final Send and only sends a screenshot. */
     dryRun: boolean("dry_run").notNull().default(false),
     agentId: uuid("agent_id").references(() => deliveryAgents.id, { onDelete: "set null" }),
+    /** The Roblox account the agent was told to send from (null = the agent's own, no accounts set up). */
+    senderAccountId: uuid("sender_account_id").references(() => senderAccounts.id, { onDelete: "set null" }),
     /** Times an agent took this job. */
     attempts: integer("attempts").notNull().default(0),
     /** Queue order: first paid, first sent. */
@@ -414,6 +450,8 @@ export const deliveries = pgTable(
   (t) => [
     index("deliveries_status_queued_idx").on(t.status, t.queuedAt),
     index("deliveries_agent_idx").on(t.agentId),
+    // Robux each sender account sent in the last day / 30 days (its Roblox limits).
+    index("deliveries_sender_sent_idx").on(t.senderAccountId, t.status, t.finishedAt),
     check("deliveries_amount_check", sql`${t.amount} > 0`),
   ],
 );
@@ -431,3 +469,4 @@ export type SettingRow = typeof settings.$inferSelect;
 export type ReviewRow = typeof reviews.$inferSelect;
 export type DeliveryRow = typeof deliveries.$inferSelect;
 export type DeliveryAgentRow = typeof deliveryAgents.$inferSelect;
+export type SenderAccountRow = typeof senderAccounts.$inferSelect;

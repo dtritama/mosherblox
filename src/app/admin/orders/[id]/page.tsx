@@ -14,6 +14,9 @@ import {
 } from "@/components/admin/status-badge";
 import { StatusActions } from "@/components/admin/status-actions";
 import { DeliveryProof } from "@/components/admin/delivery-proof";
+import { OrderAutoDelivery } from "@/components/admin/order-auto-delivery";
+import { getOrderDelivery } from "@/server/admin/delivery";
+import { getDeliveryConfig } from "@/server/delivery/service";
 import { PlusLogin } from "@/components/admin/plus-login";
 import { PLUS_SLUG } from "@/data/products";
 import { readOrderLogin } from "@/server/orders/login-vault";
@@ -63,6 +66,24 @@ async function OrderPage({ params }: { params: PageProps<"/admin/orders/[id]">["
         <p className="mt-4 rounded-2xl bg-white p-6 text-ink-500">{t.notFound}</p>
       )}
     </AdminShell>
+  );
+}
+
+/** What the delivery bot does with this Send Username order. */
+async function AutoDeliveryCard({ order }: { order: AdminOrderDetail }) {
+  const [job, config] = await Promise.all([getOrderDelivery(order.id), getDeliveryConfig()]);
+  return (
+    <Card title={adminCopy.autoDelivery.order.title}>
+      <OrderAutoDelivery
+        // A new job state gets fresh buttons (and closes a dialog that no longer applies).
+        key={`${job?.id ?? "none"}-${job?.status ?? ""}`}
+        orderId={order.id}
+        job={job}
+        orderPaid={order.status === "paid"}
+        hasRobloxId={order.robloxUserId !== null}
+        enabled={config.enabled}
+      />
+    </Card>
   );
 }
 
@@ -421,6 +442,7 @@ function OrderDetail({ order }: { order: AdminOrderDetail }) {
               groupSize={order.group?.members.length ?? 0}
             />
           </Card>
+          {order.robuxMethod === "send-username" ? <AutoDeliveryCard order={order} /> : null}
           <Card title={t.buyer}>
             {order.robloxUserId ? (
               <RobloxHeader id={order.robloxUserId} username={order.account} displayName={order.robloxDisplayName} />

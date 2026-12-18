@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gte, isNull, lt, lte, min, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, isNotNull, isNull, lt, lte, min, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import type { DeliveryAgentRow, DeliveryRow } from "@/server/db/schema";
 import { orderConfig } from "@/data/orders";
@@ -10,7 +10,9 @@ import {
   type DeliveryConfig,
 } from "@/lib/delivery/config";
 import { judgeReport, PAUSE_AFTER_FAILURES, MAX_ATTEMPTS, type AgentOutcome } from "@/lib/delivery/status";
+import { largestCapacity, pickSender } from "@/lib/delivery/senders";
 import { OrderTransitionError, transitionOrder } from "@/server/orders/service";
+import { markSenderRefusal, noteSenderBalance, sendersForAgent } from "@/server/delivery/senders";
 import {
   deleteAgentShot,
   deleteDeliveryProof,
@@ -25,7 +27,7 @@ import {
  * the send is proven. Plan and reasons: docs/auto-delivery.md.
  */
 
-const { deliveries, deliveryAgents, orders } = schema;
+const { deliveries, deliveryAgents, orders, senderAccounts } = schema;
 
 /** How long an agent may hold a job before tapping Send; after that it goes back to the queue. */
 export const LEASE_SECONDS = 120;
@@ -109,7 +111,24 @@ export async function queueDeliveries(
         amount: order.robuxAmount!,
         updatedBy: options.adminId ?? null,
       })
-      .onConflictDoNothing({ target: deliveries.orderId })
+      // An admin's "Kirim otomatis" may start a cancelled job again; anything else already queued stays.
+      .onConflictDoUpdate({
+        target: deliveries.orderId,
+        set: {
+          status: "queued",
+          attempts: 0,
+          agentId: null,
+          senderAccountId: null,
+          claimedAt: null,
+          leaseUntil: null,
+          finishedAt: null,
+          errorCode: null,
+          errorMessage: null,
+          queuedAt: new Date(),
+          updatedBy: options.adminId ?? null,
+        },
+        setWhere: and(eq(deliveries.status, "cancelled"), sql`${options.force === true}`),
+      })
       .returning({ id: deliveries.id });
     results.push(row ? { orderId, queued: true, deliveryId: row.id } : { orderId, queued: false, reason: "exists" });
   }
@@ -137,6 +156,10 @@ export async function touchAgent(agentId: string, info: AgentReportInfo = {}) {
       ...(info.appVersion ? { appVersion: info.appVersion } : {}),
     })
     .where(eq(deliveryAgents.id, agentId));
+  // The balance belongs to the account the phone is logged in on.
+  if (typeof info.balance === "number" && info.senderUsername) {
+    await noteSenderBalance({ agentId, username: info.senderUsername }, info.balance);
+  }
 }
 
 /** What an agent receives: only who gets how much. No order details, prices or contact data. */
@@ -148,32 +171,48 @@ export interface AgentJob {
   dryRun: boolean;
   /** Report "sending" before this time, or the job may be given to another agent. */
   leaseUntil: string;
+  /**
+   * The Roblox account to send from. The agent switches to it in the Roblox app first when it is
+   * logged in on another one. null = no sender accounts set up for this agent: use the current one.
+   */
+  sender: { id: string; username: string } | null;
 }
 
-export type ClaimResult = { job: AgentJob | null; reason?: "off" | "paused" | "empty" };
+export type ClaimResult = { job: AgentJob | null; reason?: "off" | "paused" | "empty" | "noSender" };
 
 /**
  * Hand the oldest waiting job to this agent. Rows are locked with SKIP LOCKED, so two agents asking
- * at the same moment never get the same job. An agent only gets a job its balance can pay for.
+ * at the same moment never get the same job. With sender accounts set up (the switcher), the job
+ * must fit one of the phone's accounts — balance, and what is left of its day / 30-day limit — and
+ * comes with the account to send from. Without them, the agent's own balance decides.
  */
-export async function claimJob(agent: DeliveryAgentRow, balance: number | null): Promise<ClaimResult> {
+export async function claimJob(
+  agent: DeliveryAgentRow,
+  balance: number | null,
+  currentSender: string | null = null,
+): Promise<ClaimResult> {
   const config = await getDeliveryConfig();
   if (!config.enabled) return { job: null, reason: "off" };
   if (agent.pausedAt || !agent.enabled) return { job: null, reason: "paused" };
-  const funds = balance ?? agent.balance;
   const now = new Date();
   const leaseUntil = new Date(now.getTime() + LEASE_SECONDS * 1000);
+  const senders = await sendersForAgent(agent.id, now);
+  const usesSenders = senders.length > 0;
+  const capacity = usesSenders ? largestCapacity(senders, now) : null;
+  if (capacity === 0) return { job: null, reason: "noSender" };
+  const funds = usesSenders ? (Number.isFinite(capacity) ? capacity : null) : (balance ?? agent.balance);
 
   const job = await getDb().transaction(async (tx) => {
     const [next] = await tx
-      .select({ id: deliveries.id })
+      .select({ id: deliveries.id, amount: deliveries.amount })
       .from(deliveries)
       .innerJoin(orders, eq(orders.id, deliveries.orderId))
       .where(
         and(
           eq(deliveries.status, "queued"),
-          // Only orders still waiting to be sent (an admin may have handled one meanwhile).
-          eq(orders.status, "paid"),
+          // Only orders still waiting to be sent (an admin may have handled one meanwhile). A job
+          // another account was refused for is already "processing": it may be taken again.
+          or(eq(orders.status, "paid"), and(eq(orders.status, "processing"), isNotNull(deliveries.sendingAt))),
           funds === null ? undefined : lte(deliveries.amount, funds),
         ),
       )
@@ -181,6 +220,8 @@ export async function claimJob(agent: DeliveryAgentRow, balance: number | null):
       .limit(1)
       .for("update", { skipLocked: true, of: deliveries });
     if (!next) return null;
+    const sender = usesSenders ? pickSender(senders, next.amount, now, currentSender) : null;
+    if (usesSenders && !sender) return null;
     const [claimed] = await tx
       .update(deliveries)
       .set({
@@ -191,25 +232,29 @@ export async function claimJob(agent: DeliveryAgentRow, balance: number | null):
         leaseUntil,
         // The switch in effect when it is taken, so turning dry run off also applies to waiting jobs.
         dryRun: config.dryRun,
+        senderAccountId: sender?.id ?? null,
       })
       .where(and(eq(deliveries.id, next.id), eq(deliveries.status, "queued")))
       .returning();
-    return claimed ?? null;
+    return claimed ? { row: claimed, sender } : null;
   });
   if (!job) return { job: null, reason: "empty" };
+  const { row, sender } = job;
   return {
     job: {
-      id: job.id,
-      robloxUserId: job.robloxUserId,
-      username: job.account,
-      amount: job.amount,
-      dryRun: job.dryRun,
+      id: row.id,
+      robloxUserId: row.robloxUserId,
+      username: row.account,
+      amount: row.amount,
+      dryRun: row.dryRun,
       leaseUntil: leaseUntil.toISOString(),
+      sender: sender ? { id: sender.id, username: sender.username } : null,
     },
   };
 }
 
-export type SendingResult = { ok: true } | { ok: false; error: "notFound" | "notClaimed" | "dryRun" | "cancelled" };
+export type SendingResult =
+  { ok: true } | { ok: false; error: "notFound" | "notClaimed" | "dryRun" | "cancelled" | "wrongSender" };
 
 /**
  * The agent is about to tap Send. From here on the job is never sent again automatically. If the
@@ -219,12 +264,28 @@ export async function markSending(
   agentId: string,
   jobId: string,
   balanceBefore: number | null,
+  /** The account the phone is logged in on right now (must be the job's sender, when it has one). */
+  senderUsername: string | null = null,
 ): Promise<SendingResult> {
   const db = getDb();
   const [job] = await db.select().from(deliveries).where(eq(deliveries.id, jobId)).limit(1);
   if (!job || job.agentId !== agentId) return { ok: false, error: "notFound" };
   if (job.dryRun) return { ok: false, error: "dryRun" };
   if (job.status !== "claimed") return { ok: false, error: job.status === "cancelled" ? "cancelled" : "notClaimed" };
+  // Never send from an account the job wasn't planned for (its limits were checked for that one).
+  if (job.senderAccountId) {
+    const [sender] = await db
+      .select({ username: senderAccounts.username })
+      .from(senderAccounts)
+      .where(eq(senderAccounts.id, job.senderAccountId))
+      .limit(1);
+    if (!sender || sender.username.toLowerCase() !== senderUsername?.toLowerCase()) {
+      return { ok: false, error: "wrongSender" };
+    }
+    if (balanceBefore !== null) await noteSenderBalance({ id: job.senderAccountId }, balanceBefore);
+  }
+  // Taken again after another account was refused: the order is already "processing".
+  const resumed = job.sendingAt !== null;
 
   // First the job (atomic: only one "sending" ever wins), then the order.
   const [sending] = await db
@@ -234,6 +295,7 @@ export async function markSending(
     .returning({ id: deliveries.id });
   if (!sending) return { ok: false, error: "notClaimed" };
 
+  if (resumed) return { ok: true };
   try {
     await transitionOrder(job.orderId, "processing", {
       actor: "system",
@@ -266,6 +328,8 @@ export type ReportResult =
       ok: true;
       orderId: string;
       status: DeliveryRow["status"];
+      /** Sender account Roblox refused (limit / balance): the team hears about the switch. */
+      senderRefused: string | null;
       /** Something an admin should look at (for the Discord ping). */
       problem: boolean;
       /** The agent was paused by this report. */
@@ -282,7 +346,15 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
   if (!job || job.agentId !== agent.id) return { ok: false, error: "notFound" };
   // Already decided (e.g. the agent sent its report twice after a network error): same answer again.
   if (job.status !== "claimed" && job.status !== "sending") {
-    return { ok: true, orderId: job.orderId, status: job.status, problem: false, agentPaused: false, completed: false };
+    return {
+      ok: true,
+      orderId: job.orderId,
+      status: job.status,
+      senderRefused: null,
+      problem: false,
+      agentPaused: false,
+      completed: false,
+    };
   }
 
   const verdict = judgeReport({
@@ -294,6 +366,7 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
     balanceBefore: job.balanceBefore,
     balanceAfter: report.balanceAfter ?? null,
     hasScreenshot: Boolean(report.screenshot && report.screenshot.size > 0),
+    code: report.code,
   });
   if (!verdict) return { ok: false, error: "invalidReport" };
 
@@ -323,8 +396,8 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
         500,
       ),
       ...(shotFile ? { screenshot: shotFile } : {}),
-      // Back in the queue: free for any agent.
-      ...(requeued ? { agentId: null, claimedAt: null, leaseUntil: null } : {}),
+      // Back in the queue: free for any agent and account (a refused account is skipped from now on).
+      ...(requeued ? { agentId: null, senderAccountId: null, claimedAt: null, leaseUntil: null } : {}),
     })
     .where(and(eq(deliveries.id, jobId), eq(deliveries.status, job.status)))
     .returning({ id: deliveries.id });
@@ -346,12 +419,22 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
     })
     .where(eq(deliveryAgents.id, agent.id));
 
+  // The switcher: this account rests (limit) or shows its real balance, so the next job goes elsewhere.
+  if (job.senderAccountId) {
+    if (verdict.senderRefusal) {
+      await markSenderRefusal(job.senderAccountId, verdict.senderRefusal, report.balanceAfter ?? null);
+    } else if (typeof report.balanceAfter === "number") {
+      await noteSenderBalance({ id: job.senderAccountId }, report.balanceAfter);
+    }
+  }
+
   let completed = false;
   if (verdict.status === "sent") completed = await completeDeliveredOrder(job.orderId, proofFile);
   return {
     ok: true,
     orderId: job.orderId,
     status: verdict.status,
+    senderRefused: verdict.senderRefusal && job.senderAccountId ? job.senderAccountId : null,
     problem: verdict.status === "failed" || verdict.status === "needs_check",
     agentPaused: pause,
     completed,
@@ -409,7 +492,7 @@ export async function watchDeliveries(): Promise<WatchResult> {
   const expired = and(eq(deliveries.status, "claimed"), lt(deliveries.leaseUntil, now));
   const requeued = await db
     .update(deliveries)
-    .set({ status: "queued", agentId: null, claimedAt: null, leaseUntil: null })
+    .set({ status: "queued", agentId: null, senderAccountId: null, claimedAt: null, leaseUntil: null })
     .where(and(expired, lt(deliveries.attempts, MAX_ATTEMPTS)))
     .returning({ id: deliveries.id });
   const gaveUp = await db
@@ -477,6 +560,20 @@ export async function getDeliveryForNotice(deliveryId: string) {
     .from(deliveries)
     .leftJoin(deliveryAgents, eq(deliveryAgents.id, deliveries.agentId))
     .where(eq(deliveries.id, deliveryId))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function getSenderForNotice(senderId: string) {
+  const [row] = await getDb()
+    .select({
+      username: senderAccounts.username,
+      balance: senderAccounts.balance,
+      limitedUntil: senderAccounts.limitedUntil,
+      limitReason: senderAccounts.limitReason,
+    })
+    .from(senderAccounts)
+    .where(eq(senderAccounts.id, senderId))
     .limit(1);
   return row ?? null;
 }

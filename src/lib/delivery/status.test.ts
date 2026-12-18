@@ -17,10 +17,35 @@ const report = (from: DeliveryStatus, outcome: AgentOutcome, extra: Partial<Para
   });
 
 test("a job that reached Send never goes back to the queue by itself", () => {
-  assert.equal(canMoveDelivery("sending", "queued"), false);
   for (const outcome of ["sent", "refused", "unclear", "aborted", "dryRun"] as const) {
     assert.notEqual(report("sending", outcome)?.status, "queued");
+    assert.notEqual(report("sending", outcome, { balanceBefore: 5000, balanceAfter: 5000 })?.status, "queued");
   }
+});
+
+test("switcher: a sender refusal with an unchanged balance goes to another account", () => {
+  const limit = report("sending", "refused", { code: "SENDER_LIMIT", balanceBefore: 5000, balanceAfter: 5000 });
+  assert.deepEqual(limit, {
+    status: "queued",
+    code: "SENDER_LIMIT",
+    countsAsFailure: false,
+    senderRefusal: "SENDER_LIMIT",
+  });
+  assert.equal(
+    report("sending", "refused", { code: "SENDER_BALANCE", balanceBefore: 300, balanceAfter: 300 })?.status,
+    "queued",
+  );
+  // No balance proof, or the balance moved: a person checks.
+  assert.equal(report("sending", "refused", { code: "SENDER_LIMIT" })?.status, "failed");
+  assert.equal(
+    report("sending", "refused", { code: "SENDER_LIMIT", balanceBefore: 5000, balanceAfter: 4000 })?.status,
+    "failed",
+  );
+  // The buyer's limit is not the sender's problem: no switch.
+  assert.equal(
+    report("sending", "refused", { code: "RECIPIENT_LIMIT", balanceBefore: 5000, balanceAfter: 5000 })?.status,
+    "failed",
+  );
 });
 
 test("finished jobs are final", () => {

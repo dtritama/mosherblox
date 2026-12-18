@@ -85,6 +85,13 @@
       "when": 1797600845967,
       "tag": "0011_auto_delivery",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797602341264,
+      "tag": "0012_sender_accounts",
+      "breakpoints": true
     }
   ]
 }

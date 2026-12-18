@@ -10,8 +10,12 @@
  *    before Send) └──► cancelled               (an admin handled the order another way)
  *
  * The one rule that matters most: once a job is `sending`, it never goes back to `queued` by
- * itself. Only an admin who checked the sender's history may queue it again.
+ * itself — with one exception that is provably safe: Roblox refused because of the *sender account*
+ * (its send limit or balance) and the balance did not move. Then nothing left the account and another
+ * sender account takes the job (the switcher, lib/delivery/senders.ts). Anything else needs an admin.
  */
+import { isSenderRefusal } from "./senders";
+
 export type DeliveryStatus = "queued" | "claimed" | "sending" | "sent" | "failed" | "needs_check" | "cancelled";
 
 export const DELIVERY_STATUSES: readonly DeliveryStatus[] = [
@@ -27,7 +31,7 @@ export const DELIVERY_STATUSES: readonly DeliveryStatus[] = [
 export const DELIVERY_TRANSITIONS: Readonly<Record<DeliveryStatus, readonly DeliveryStatus[]>> = {
   queued: ["claimed", "cancelled"],
   claimed: ["queued", "sending", "failed", "needs_check", "cancelled"],
-  sending: ["sent", "failed", "needs_check"],
+  sending: ["sent", "failed", "needs_check", "queued"],
   // An admin decides: queue again, mark sent by hand (needs_check), or cancel.
   failed: ["queued", "cancelled"],
   needs_check: ["queued", "sent", "cancelled"],
@@ -69,6 +73,8 @@ export interface Verdict {
   code?: string;
   /** Counts towards the agent's failures in a row (pause after PAUSE_AFTER_FAILURES). */
   countsAsFailure: boolean;
+  /** Roblox refused because of the sender account: rest it / note its balance, switch accounts. */
+  senderRefusal?: "SENDER_LIMIT" | "SENDER_BALANCE";
 }
 
 /**
@@ -87,6 +93,8 @@ export function judgeReport(input: {
   balanceBefore: number | null;
   balanceAfter: number | null;
   hasScreenshot: boolean;
+  /** The agent's code for a refusal (SENDER_LIMIT, SENDER_BALANCE, RECIPIENT_LIMIT…). */
+  code?: string | null;
 }): Verdict | null {
   const { from, outcome } = input;
   if (from === "claimed") {
@@ -101,7 +109,20 @@ export function judgeReport(input: {
     return null;
   }
   if (from === "sending") {
-    if (outcome === "refused") return { status: "failed", code: "REFUSED", countsAsFailure: true };
+    if (outcome === "refused") {
+      const { balanceBefore, balanceAfter, code } = input;
+      // Sender's own limit / balance, and provably nothing sent: another account takes it.
+      if (isSenderRefusal(code) && balanceBefore !== null && balanceAfter !== null && balanceBefore === balanceAfter) {
+        return { status: "queued", code, countsAsFailure: false, senderRefusal: code };
+      }
+      // A sender refusal without balance proof still marks the account, but a person checks the job.
+      return {
+        status: "failed",
+        code: "REFUSED",
+        countsAsFailure: !isSenderRefusal(code),
+        ...(isSenderRefusal(code) ? { senderRefusal: code } : {}),
+      };
+    }
     if (outcome === "unclear") return { status: "needs_check", code: "UNCLEAR", countsAsFailure: true };
     if (outcome === "sent") {
       if (!input.hasScreenshot) return { status: "needs_check", code: "NO_SCREENSHOT", countsAsFailure: false };

@@ -22,6 +22,10 @@ export type NotifyJob =
   | { kind: "reviewApproved"; reviewId: string }
   /** Automatic delivery went wrong or is unclear: an admin must look ("Cek manual"). */
   | { kind: "deliveryProblem"; deliveryId: string }
+  /** Roblox refused a sender account (limit / balance): the queue switched to another account. */
+  | { kind: "senderRefused"; senderId: string }
+  /** A sender account's cookie stopped working (Roblox logged it out). */
+  | { kind: "senderCookie"; username: string }
   /** A delivery agent paused itself after failures in a row. */
   | { kind: "agentPaused"; agentId: string }
   /** Jobs are waiting too long, or no agent is online (sent by the worker, throttled there). */

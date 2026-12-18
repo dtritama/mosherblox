@@ -1,7 +1,9 @@
-import { Users } from "lucide-react";
+import { Bot, Users } from "lucide-react";
 
 import { adminCopy } from "@/app/admin/copy";
 import { statusStyles } from "@/components/orders/status-styles";
+import { interpolate } from "@/i18n/format";
+import type { DeliveryStatus } from "@/lib/delivery/status";
 import type { OrderStatus } from "@/lib/orders/types";
 import { cn } from "@/lib/utils";
 import { formatForeignWhatsapp } from "@/lib/validation";
@@ -18,6 +20,27 @@ export function StatusBadge({ status, className }: { status: OrderStatus; classN
     >
       <Icon className="size-3.5" aria-hidden="true" />
       {adminCopy.status[status]}
+    </span>
+  );
+}
+
+/** The delivery bot's job for this order (only shown while it matters: not cancelled). */
+export function DeliveryBadge({ status }: { status: DeliveryStatus }) {
+  if (status === "cancelled") return null;
+  const problem = status === "failed" || status === "needs_check";
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold whitespace-nowrap",
+        problem
+          ? "bg-blush-100 text-blush-800"
+          : status === "sent"
+            ? "bg-brand-100 text-brand-800"
+            : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-200",
+      )}
+    >
+      <Bot className="size-3.5" aria-hidden="true" />
+      {interpolate(adminCopy.autoDelivery.badge, { status: adminCopy.autoDelivery.jobs.statuses[status] })}
     </span>
   );
 }
