@@ -105,7 +105,7 @@ agent; wrong tokens are rate-limited per IP.
 | Call                                      | Body                                                                                                           | Answer                                                                                                                                  |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `/api/agent/heartbeat` (every ~30 s)      | `{ balance?, senderUsername?, appVersion? }`                                                                   | `{ ok, enabled, paused, pauseReason, dryRun, gapSeconds }`                                                                              |
-| `/api/agent/claim` (every ~3 s when idle) | `{ balance?, senderUsername? }` (the account the phone is on now)                                              | `{ job: { id, robloxUserId, username, amount, dryRun, leaseUntil, sender: { id, username } \| null } \| null, reason?, gapSeconds }`    |
+| `/api/agent/claim` (every ~3 s when idle) | `{ balance?, senderUsername?, canSwitch? }` (`canSwitch: false` = only jobs for this account)                  | `{ job: { id, robloxUserId, username, amount, dryRun, leaseUntil, sender: { id, username } \| null } \| null, reason?, gapSeconds }`    |
 | `/api/agent/jobs/:id/sending`             | `{ balanceBefore?, senderUsername }`                                                                           | `{ ok: true }` → tap Send. `wrongSender` → switch to `job.sender` first. Anything else (or no answer) → **don't tap**, report `aborted` |
 | `/api/agent/jobs/:id/result`              | multipart (`outcome`, `code?`, `message?`, `balanceAfter?`, `screenshot` file) or JSON with `screenshotBase64` | `{ ok, status }`; sending it twice is harmless                                                                                          |
 
@@ -126,9 +126,14 @@ Claim `reason`: `off`, `paused`, `empty`, `noSender` (every account of this phon
    maximum, retry / mark sent / cancel), "Bot: …" badge and "Bot perlu dicek" tab in the order list,
    bulk "Tandai dibayar" on "Perlu dicek" (max 50, same path as one order: groups, bot queue)
    (2026-12-18).
-3. Mac ADB agent + emulator: local end-to-end, dry run then real sends.
-4. Redfinger AutoX.js agent: dry run on production → admin-triggered 10 Robux to an own account →
-   automatic after "paid" with a low maximum.
+3. ✅ Redfinger AutoX.js agent (the Mac emulator step was skipped: Redfinger is the phone):
+   `scripts/mosherblox-agent.js` in the automatic-visend repo, one Roblox account per phone
+   (`canSwitch: false`), checks buyer + amount on the confirm screen before Send, "sent" only on the
+   success screen, results kept on the phone until the server has them. Tested with a fake phone
+   (unit tests) and against a local server (dry run, send, sender limit → other phone) (2026-12-18).
+4. On Redfinger: dry run on production (check that the screen text is readable) → admin-triggered
+   10 Robux to an own account (tune the success text if needed) → automatic after "paid" with a low
+   maximum.
 5. Go live + docs (`CLAUDE.md`, `decisions.md`, `deploy.md`).
 
 ## Open decisions (client)

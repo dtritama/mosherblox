@@ -190,14 +190,18 @@ export async function claimJob(
   agent: DeliveryAgentRow,
   balance: number | null,
   currentSender: string | null = null,
+  /** False: the phone can't switch Roblox accounts, so only jobs for `currentSender` fit it. */
+  canSwitch = true,
 ): Promise<ClaimResult> {
   const config = await getDeliveryConfig();
   if (!config.enabled) return { job: null, reason: "off" };
   if (agent.pausedAt || !agent.enabled) return { job: null, reason: "paused" };
   const now = new Date();
   const leaseUntil = new Date(now.getTime() + LEASE_SECONDS * 1000);
-  const senders = await sendersForAgent(agent.id, now);
-  const usesSenders = senders.length > 0;
+  const assigned = await sendersForAgent(agent.id, now);
+  const usesSenders = assigned.length > 0;
+  const current = currentSender?.toLowerCase();
+  const senders = canSwitch ? assigned : assigned.filter((sender) => sender.username.toLowerCase() === current);
   const capacity = usesSenders ? largestCapacity(senders, now) : null;
   if (capacity === 0) return { job: null, reason: "noSender" };
   const funds = usesSenders ? (Number.isFinite(capacity) ? capacity : null) : (balance ?? agent.balance);
