@@ -241,10 +241,11 @@ Rules:
   Unclear / refused → `needs_check` / `failed` + team ping. An admin handling the order by hand cancels jobs not yet
   at Send (`transitionOrder`). Worker `delivery.watch`: leases, stuck sends, backlog, sender cookie checks. Rules:
   `lib/delivery/status.ts`. **Admin → Auto-kirim** (`/admin/delivery`, owner edits, staff handle problem jobs): switches,
-  phones, **sender accounts** (`sender_accounts`: limits 5.000/24 h + 10.000/30 days, optional `.ROBLOSECURITY` cookie
+  phones, **sender accounts** (`sender_accounts`: limits 5.000/day (reset 07:05 WIB) + 10.000/30 days, optional `.ROBLOSECURITY` cookie
   encrypted with a key derived from `LOGIN_DATA_KEY`, write-only, never logged) and the **switcher**
   (`lib/delivery/senders.ts`): each job gets the account that can still pay for it; Roblox refusing for the sender's
-  limit/balance with an unchanged balance puts the job back for another account. Sent totals = our own deliveries
+  limit/balance with an unchanged balance puts the job back for another account. An order can be split over accounts
+  (`planPart()`, `delivery_parts`, `deliveries.sent_amount`; smallest part 10 Robux). Sent totals = our own deliveries
   (no Roblox API for them). Order page: "Auto-kirim" card (`order-auto-delivery.tsx`); order list: "Bot: …" badge,
   "Bot perlu dicek" filter (`bot`), and on "Perlu dicek" tick boxes + "Tandai dibayar" (`bulk-paid.tsx`,
   `markPaidBulkAction`, max `BULK_PAID_MAX` = 50) — each order goes through the same path as the single button.

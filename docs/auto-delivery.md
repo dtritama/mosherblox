@@ -33,7 +33,7 @@ reused: its Discord store, the drawn "proof" image (not a real record), the auto
      to `orders.delivery_proofs`, order → completed (stock, stats, Discord vouch as usual).
    - **refused** with `code` `SENDER_LIMIT` / `SENDER_BALANCE` **and** an unchanged balance
      (`balanceAfter` = `balanceBefore`) → back in the queue for another account (the switcher); the
-     account rests 24 h (limit) or gets its real balance; not an agent failure; team ping (no tag).
+     account rests until 07:05 WIB (limit) or gets its real balance; not an agent failure; team ping (no tag).
    - **refused** otherwise (Roblox said no, nothing sent) → `failed`, team ping.
    - **unclear**, balance mismatch, no screenshot → `needs_check` ("Cek manual"), team ping.
    - **aborted** before Send → back in the queue (max 3 attempts, then `failed`).
@@ -51,11 +51,26 @@ the proven sender refusal above.
 
 ## Sender accounts (the switcher)
 
+- **Daily reset:** Roblox's day starts at 07:00 WIB; the new day's limit is used from **07:05 WIB**
+  (`limitDayStart()` / `nextDailyReset()`). The monthly limit is a rolling 30 days.
+- **Split orders:** an account that can't pay a whole order sends what it has left and the next
+  account sends the rest (200 Robux = 100 + 100). It starts only when the accounts on phones that
+  are online now can pay all of it together (known balances only → use cookies and keep the worker
+  running); no part or rest is smaller than 10 Robux. One `deliveries` row per order: `sent_amount`
+  grows, `part_amount` is what the phone sends now, every proven send is a `delivery_parts` row
+  (limits and Robux totals count those). The order completes after the last part. "Tandai terkirim"
+  on an unclear part counts only that part; the rest goes back to the queue.
+- **One phone = the account it is logged in on.** The script finds out which one by opening the
+  profiles of its assigned accounts (only your own shows "Edit profile"). It can't switch accounts
+  inside the Roblox app yet (`canSwitch: false`): splitting happens between phones.
+- The phone often can't read its balance; the server then reads it with the account's cookie right
+  before Send and after a refusal. Without that proof a refused job goes to "Perlu dicek"/failed.
+
 Admin → Auto-kirim → Akun pengirim (owner): Roblox username, the phone it is logged in on, limits
-(default 5.000 / 24 h and 10.000 / 30 days — Roblox's Send Robux limits with 2-Step Verification),
+(default 5.000 / day and 10.000 / 30 days — Roblox's Send Robux limits with 2-Step Verification),
 on/off, and optionally its `.ROBLOSECURITY` cookie.
 
-- **Capacity** of an account = min(balance, daily limit − sent in 24 h, monthly limit − sent in 30
+- **Capacity** of an account = min(balance, daily limit − sent today, monthly limit − sent in 30
   days); 0 when off, resting after a Roblox limit (`limitedUntil`) or its cookie stopped working.
   A job goes to the account the phone is on now if it fits, otherwise to the one with most room
   (`src/lib/delivery/senders.ts`, tested in `senders.test.ts`).
@@ -78,20 +93,21 @@ admin confirming payments by hand → bulk "paid" (phase 2) and a payment gatewa
 
 ## Code
 
-| What                                        | Where                                                                             |
-| ------------------------------------------- | --------------------------------------------------------------------------------- |
-| Tables `deliveries`, `delivery_agents`      | `src/server/db/schema.ts`, `drizzle/0011_auto_delivery.sql`                       |
-| Table `sender_accounts`                     | `drizzle/0012_sender_accounts.sql`; logic `src/server/delivery/senders.ts`        |
-| Admin page `/admin/delivery`                | `src/components/admin/auto-delivery.tsx`, `src/server/admin/delivery*.ts`         |
-| Statuses, verdict rules                     | `src/lib/delivery/status.ts`                                                      |
-| Switches (`settings` key `delivery.config`) | `src/lib/delivery/config.ts` — default: off, dry run on, max 1.000, 5 s gap       |
-| Queue, claim, sending, result, watch        | `src/server/delivery/service.ts`                                                  |
-| Agent auth, rate limit                      | `src/server/delivery/agent-api.ts`                                                |
-| Agent API                                   | `src/app/api/agent/*`                                                             |
-| Queue on "paid"                             | `setOrderStatusAction` (`src/server/admin/actions.ts`)                            |
-| Cancel on manual handling                   | `transitionOrder` (`src/server/orders/service.ts`)                                |
-| Worker + Discord                            | `src/worker/index.mts`, `src/server/notify/discord.ts`                            |
-| New agent token                             | Admin → Auto-kirim → Tambah HP, or `npm run agent:create -- --name "Redfinger 1"` |
+| What                                        | Where                                                                              |
+| ------------------------------------------- | ---------------------------------------------------------------------------------- |
+| Tables `deliveries`, `delivery_agents`      | `src/server/db/schema.ts`, `drizzle/0011_auto_delivery.sql`                        |
+| Table `sender_accounts`                     | `drizzle/0012_sender_accounts.sql`; logic `src/server/delivery/senders.ts`         |
+| Admin page `/admin/delivery`                | `src/components/admin/auto-delivery.tsx`, `src/server/admin/delivery*.ts`          |
+| Statuses, verdict rules                     | `src/lib/delivery/status.ts`                                                       |
+| Switches (`settings` key `delivery.config`) | `src/lib/delivery/config.ts` — default: off, dry run on, max 1.000, 5 s gap        |
+| Parts of split orders (`delivery_parts`)    | `drizzle/0013_split_deliveries.sql`; `planPart()` in `src/lib/delivery/senders.ts` |
+| Queue, claim, sending, result, watch        | `src/server/delivery/service.ts`                                                   |
+| Agent auth, rate limit                      | `src/server/delivery/agent-api.ts`                                                 |
+| Agent API                                   | `src/app/api/agent/*`                                                              |
+| Queue on "paid"                             | `setOrderStatusAction` (`src/server/admin/actions.ts`)                             |
+| Cancel on manual handling                   | `transitionOrder` (`src/server/orders/service.ts`)                                 |
+| Worker + Discord                            | `src/worker/index.mts`, `src/server/notify/discord.ts`                             |
+| New agent token                             | Admin → Auto-kirim → Tambah HP, or `npm run agent:create -- --name "Redfinger 1"`  |
 
 Switches, phones, sender accounts and jobs that need a person: **Admin → Auto-kirim**
 (`/admin/delivery`; owner edits, staff handle problem jobs). Agent screenshots of unclear / refused
@@ -104,7 +120,7 @@ agent; wrong tokens are rate-limited per IP.
 
 | Call                                      | Body                                                                                                           | Answer                                                                                                                                  |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/agent/heartbeat` (every ~30 s)      | `{ balance?, senderUsername?, appVersion? }`                                                                   | `{ ok, enabled, paused, pauseReason, dryRun, gapSeconds }`                                                                              |
+| `/api/agent/heartbeat` (every ~30 s)      | `{ balance?, senderUsername?, appVersion? }`                                                                   | `{ ok, enabled, paused, pauseReason, dryRun, gapSeconds, senders: [{ username, robloxUserId }] }`                                       |
 | `/api/agent/claim` (every ~3 s when idle) | `{ balance?, senderUsername?, canSwitch? }` (`canSwitch: false` = only jobs for this account)                  | `{ job: { id, robloxUserId, username, amount, dryRun, leaseUntil, sender: { id, username } \| null } \| null, reason?, gapSeconds }`    |
 | `/api/agent/jobs/:id/sending`             | `{ balanceBefore?, senderUsername }`                                                                           | `{ ok: true }` → tap Send. `wrongSender` → switch to `job.sender` first. Anything else (or no answer) → **don't tap**, report `aborted` |
 | `/api/agent/jobs/:id/result`              | multipart (`outcome`, `code?`, `message?`, `balanceAfter?`, `screenshot` file) or JSON with `screenshotBase64` | `{ ok, status }`; sending it twice is harmless                                                                                          |

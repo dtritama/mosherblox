@@ -78,6 +78,22 @@ export interface Verdict {
 }
 
 /**
+ * "Tandai terkirim" on a job that needs a check: the bot may have been sending only a part. If Send
+ * was tapped, just that part counts as sent by the bot; if not (dry run), the admin sent the rest by hand.
+ */
+export function markSentSplit(job: {
+  amount: number;
+  sentAmount: number;
+  partAmount: number | null;
+  dryRun: boolean;
+  sendingAt: Date | null;
+}): { rest: number; part: number; byBot: boolean } {
+  const rest = job.amount - job.sentAmount;
+  const byBot = job.sendingAt !== null && !job.dryRun;
+  return { rest, part: byBot ? Math.min(job.partAmount ?? rest, rest) : rest, byBot };
+}
+
+/**
  * Turns an agent's report into the job's next status. `from` is the job's status now; null = the
  * report doesn't fit it (e.g. "sent" for a job that never said it was sending) and must be refused.
  *

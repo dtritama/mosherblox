@@ -5,13 +5,20 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { adminCopy } from "@/app/admin/copy";
-import { JobDialog, JobStatus, smallButton, useRun, type JobChoice } from "@/components/admin/auto-delivery";
+import {
+  JobDialog,
+  jobProgress,
+  JobStatus,
+  smallButton,
+  useRun,
+  type JobChoice,
+} from "@/components/admin/auto-delivery";
 import { formatAdminDate } from "@/components/admin/status-badge";
 import { SubmitError } from "@/components/checkout/submit-error";
 import { Button } from "@/components/ui/button";
-import { interpolate } from "@/i18n/format";
+import { formatNumber, interpolate } from "@/i18n/format";
 import { cn } from "@/lib/utils";
-import type { AdminDeliveryJob } from "@/server/admin/delivery";
+import type { AdminDeliveryJob, AdminDeliveryPart } from "@/server/admin/delivery";
 import { queueOrderAction } from "@/server/admin/delivery-actions";
 
 const t = adminCopy.autoDelivery;
@@ -29,7 +36,7 @@ export function OrderAutoDelivery({
   enabled,
 }: {
   orderId: string;
-  job: AdminDeliveryJob | null;
+  job: (AdminDeliveryJob & { parts: AdminDeliveryPart[] }) | null;
   /** The order is "paid" (waiting to be sent): the only status the bot takes. */
   orderPaid: boolean;
   hasRobloxId: boolean;
@@ -86,6 +93,24 @@ export function OrderAutoDelivery({
         </div>
       ) : null}
       {note ? <p className="text-sm text-ink-700">{note}</p> : null}
+      {job && (job.parts.length > 1 || jobProgress(job)) ? (
+        <div className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-ink-700">
+          <p className="font-semibold text-ink-900">{jobProgress(job) ?? t.order.split}</p>
+          <ul className="mt-1 grid gap-1">
+            {job.parts.map((part) => (
+              <li key={part.id} className="break-words">
+                <span className="font-semibold tabular-nums">{formatNumber(part.amount, "id")} Robux</span>{" "}
+                {[
+                  part.senderUsername ? interpolate(t.jobs.from, { name: part.senderUsername }) : null,
+                  formatAdminDate(part.sentAt),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {canQueue ? (
         <div>

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, min, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, min, sql, sum } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { senderBlock, senderCapacity } from "@/lib/delivery/senders";
 import type { DeliveryConfig } from "@/lib/delivery/config";
@@ -10,7 +10,7 @@ import { AGENT_ONLINE_SECONDS, getDeliveryConfig } from "@/server/delivery/servi
 
 /** Read model for /admin/delivery ("Auto-kirim"). Fresh on every visit: it is a live control panel. */
 
-const { deliveries, deliveryAgents, senderAccounts } = schema;
+const { deliveries, deliveryAgents, deliveryParts, senderAccounts } = schema;
 
 export interface AdminAgent {
   id: string;
@@ -56,6 +56,10 @@ export interface AdminDeliveryJob {
   status: DeliveryStatus;
   account: string;
   amount: number;
+  /** Robux already sent (several accounts can share one order). */
+  sentAmount: number;
+  /** What the phone holding it sends now; null = not taken. */
+  partAmount: number | null;
   attempts: number;
   agentName: string | null;
   senderUsername: string | null;
@@ -102,6 +106,8 @@ const jobColumns = {
   status: deliveries.status,
   account: deliveries.account,
   amount: deliveries.amount,
+  sentAmount: deliveries.sentAmount,
+  partAmount: deliveries.partAmount,
   attempts: deliveries.attempts,
   agentName: deliveryAgents.name,
   senderUsername: senderAccounts.username,
@@ -127,6 +133,8 @@ const toJob = (row: Awaited<ReturnType<typeof jobsQuery>>[number]): AdminDeliver
   status: row.status,
   account: row.account,
   amount: row.amount,
+  sentAmount: row.sentAmount,
+  partAmount: row.partAmount,
   attempts: row.attempts,
   agentName: row.agentName,
   senderUsername: row.senderUsername,
@@ -142,6 +150,7 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
   const db = getDb();
   const now = new Date();
   const today = wibToday(now);
+  const threeHoursAgo = new Date(now.getTime() - 3 * 3_600_000);
   const sentToday = and(eq(deliveries.status, "sent"), gte(deliveries.finishedAt, today));
 
   const [
@@ -150,7 +159,7 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
     [working],
     [needsAdmin],
     [doneToday],
-    [last3h],
+    [robuxSent],
     agentRows,
     perAgent,
     senderRows,
@@ -170,20 +179,24 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
       .select({ n: count() })
       .from(deliveries)
       .where(inArray(deliveries.status, ["failed", "needs_check"])),
+    db.select({ n: count() }).from(deliveries).where(sentToday),
     db
-      .select({ n: count(), robux: sum(deliveries.amount).mapWith(Number) })
-      .from(deliveries)
-      .where(sentToday),
-    db
-      .select({ robux: sum(deliveries.amount).mapWith(Number) })
-      .from(deliveries)
-      .where(and(eq(deliveries.status, "sent"), gte(deliveries.finishedAt, new Date(now.getTime() - 3 * 3_600_000)))),
+      .select({
+        today: sum(
+          sql`case when ${deliveryParts.sentAt} >= ${today.toISOString()}::timestamptz then ${deliveryParts.amount} else 0 end`,
+        ).mapWith(Number),
+        last3h: sum(
+          sql`case when ${deliveryParts.sentAt} >= ${threeHoursAgo.toISOString()}::timestamptz then ${deliveryParts.amount} else 0 end`,
+        ).mapWith(Number),
+      })
+      .from(deliveryParts)
+      .where(gte(deliveryParts.sentAt, today < threeHoursAgo ? today : threeHoursAgo)),
     db.select().from(deliveryAgents).orderBy(asc(deliveryAgents.createdAt)),
     db
-      .select({ id: deliveries.agentId, n: count(), robux: sum(deliveries.amount).mapWith(Number) })
-      .from(deliveries)
-      .where(and(sentToday, isNotNull(deliveries.agentId)))
-      .groupBy(deliveries.agentId),
+      .select({ id: deliveryParts.agentId, n: count(), robux: sum(deliveryParts.amount).mapWith(Number) })
+      .from(deliveryParts)
+      .where(and(gte(deliveryParts.sentAt, today), isNotNull(deliveryParts.agentId)))
+      .groupBy(deliveryParts.agentId),
     db.select().from(senderAccounts).orderBy(asc(senderAccounts.createdAt)),
     jobsQuery()
       .where(inArray(deliveries.status, ["failed", "needs_check"]))
@@ -205,8 +218,8 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
       working: working?.n ?? 0,
       needsAdmin: needsAdmin?.n ?? 0,
       sentToday: doneToday?.n ?? 0,
-      robuxToday: doneToday?.robux ?? 0,
-      robuxLast3h: last3h?.robux ?? 0,
+      robuxToday: robuxSent?.today ?? 0,
+      robuxLast3h: robuxSent?.last3h ?? 0,
     },
     agents: agentRows.map((agent) => ({
       id: agent.id,
@@ -265,8 +278,32 @@ export async function getJobShot(deliveryId: string): Promise<string | null> {
 export const totalSendableBalance = (senders: AdminSender[]) =>
   senders.filter((sender) => !sender.block).reduce((total, sender) => total + (sender.balance ?? 0), 0);
 
-/** The bot's job for one order (order page), or null. */
-export async function getOrderDelivery(orderId: string): Promise<AdminDeliveryJob | null> {
+export interface AdminDeliveryPart {
+  id: string;
+  amount: number;
+  senderUsername: string | null;
+  agentName: string | null;
+  sentAt: string;
+}
+
+/** The bot's job for one order (order page) with every part it sent, or null. */
+export async function getOrderDelivery(
+  orderId: string,
+): Promise<(AdminDeliveryJob & { parts: AdminDeliveryPart[] }) | null> {
   const [row] = await jobsQuery().where(eq(deliveries.orderId, orderId)).limit(1);
-  return row ? toJob(row) : null;
+  if (!row) return null;
+  const parts = await getDb()
+    .select({
+      id: deliveryParts.id,
+      amount: deliveryParts.amount,
+      senderUsername: senderAccounts.username,
+      agentName: deliveryAgents.name,
+      sentAt: deliveryParts.sentAt,
+    })
+    .from(deliveryParts)
+    .leftJoin(senderAccounts, eq(senderAccounts.id, deliveryParts.senderAccountId))
+    .leftJoin(deliveryAgents, eq(deliveryAgents.id, deliveryParts.agentId))
+    .where(eq(deliveryParts.deliveryId, row.id))
+    .orderBy(asc(deliveryParts.sentAt));
+  return { ...toJob(row), parts: parts.map((part) => ({ ...part, sentAt: part.sentAt.toISOString() })) };
 }

@@ -76,7 +76,7 @@ async function AutoDeliveryCard({ order }: { order: AdminOrderDetail }) {
     <Card title={adminCopy.autoDelivery.order.title}>
       <OrderAutoDelivery
         // A new job state gets fresh buttons (and closes a dialog that no longer applies).
-        key={`${job?.id ?? "none"}-${job?.status ?? ""}`}
+        key={`${job?.id ?? "none"}-${job?.status ?? ""}-${job?.sentAmount ?? 0}`}
         orderId={order.id}
         job={job}
         orderPaid={order.status === "paid"}

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gte, isNotNull, isNull, lt, lte, min, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, isNotNull, isNull, lt, lte, min, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import type { DeliveryAgentRow, DeliveryRow } from "@/server/db/schema";
 import { orderConfig } from "@/data/orders";
@@ -10,9 +10,16 @@ import {
   type DeliveryConfig,
 } from "@/lib/delivery/config";
 import { judgeReport, PAUSE_AFTER_FAILURES, MAX_ATTEMPTS, type AgentOutcome } from "@/lib/delivery/status";
-import { largestCapacity, pickSender } from "@/lib/delivery/senders";
+import { isSenderRefusal, largestCapacity, MIN_PART, planPart, sureCapacity } from "@/lib/delivery/senders";
 import { OrderTransitionError, transitionOrder } from "@/server/orders/service";
-import { markSenderRefusal, noteSenderBalance, sendersForAgent } from "@/server/delivery/senders";
+import {
+  liveSenderBalance,
+  markSenderRefusal,
+  noteSenderBalance,
+  otherPhonesRoom,
+  sendersForAgent,
+  spendSenderBalance,
+} from "@/server/delivery/senders";
 import {
   deleteAgentShot,
   deleteDeliveryProof,
@@ -27,7 +34,7 @@ import {
  * the send is proven. Plan and reasons: docs/auto-delivery.md.
  */
 
-const { deliveries, deliveryAgents, orders, senderAccounts } = schema;
+const { deliveries, deliveryAgents, deliveryParts, orders, senderAccounts } = schema;
 
 /** How long an agent may hold a job before tapping Send; after that it goes back to the queue. */
 export const LEASE_SECONDS = 120;
@@ -119,6 +126,7 @@ export async function queueDeliveries(
           attempts: 0,
           agentId: null,
           senderAccountId: null,
+          partAmount: null,
           claimedAt: null,
           leaseUntil: null,
           finishedAt: null,
@@ -143,6 +151,8 @@ export interface AgentReportInfo {
   balance?: number | null;
   senderUsername?: string | null;
   appVersion?: string | null;
+  /** The phone doesn't know (any more) which account it is logged in on. */
+  senderUnknown?: boolean;
 }
 
 /** Remember that the agent is alive (and its balance), on every call it makes. */
@@ -152,7 +162,7 @@ export async function touchAgent(agentId: string, info: AgentReportInfo = {}) {
     .set({
       lastSeenAt: new Date(),
       ...(typeof info.balance === "number" ? { balance: info.balance } : {}),
-      ...(info.senderUsername ? { senderUsername: info.senderUsername } : {}),
+      ...(info.senderUsername || info.senderUnknown ? { senderUsername: info.senderUsername ?? null } : {}),
       ...(info.appVersion ? { appVersion: info.appVersion } : {}),
     })
     .where(eq(deliveryAgents.id, agentId));
@@ -185,6 +195,9 @@ export type ClaimResult = { job: AgentJob | null; reason?: "off" | "paused" | "e
  * at the same moment never get the same job. With sender accounts set up (the switcher), the job
  * must fit one of the phone's accounts — balance, and what is left of its day / 30-day limit — and
  * comes with the account to send from. Without them, the agent's own balance decides.
+ *
+ * Split orders: an account that can't pay the whole order gets only its part (`partAmount`) when the
+ * other phones' accounts can pay the rest; the job then goes back to the queue, still first in line.
  */
 export async function claimJob(
   agent: DeliveryAgentRow,
@@ -205,27 +218,48 @@ export async function claimJob(
   const capacity = usesSenders ? largestCapacity(senders, now) : null;
   if (capacity === 0) return { job: null, reason: "noSender" };
   const funds = usesSenders ? (Number.isFinite(capacity) ? capacity : null) : (balance ?? agent.balance);
+  const left = sql<number>`(${deliveries.amount} - ${deliveries.sentAmount})`;
+  // A split needs accounts that can surely pay the rest, so nobody waits with half an order.
+  let room = 0;
+  if (usesSenders && funds !== null && funds >= MIN_PART) {
+    const onlineSince = new Date(now.getTime() - AGENT_ONLINE_SECONDS * 1000);
+    room =
+      senders.reduce((total, sender) => total + sureCapacity(sender, now), 0) +
+      (await otherPhonesRoom(agent.id, onlineSince, now));
+  }
+  const splitFits =
+    funds !== null && usesSenders && funds >= MIN_PART
+      ? // The rest of an order that already started may always be split further.
+        and(gte(left, 2 * MIN_PART), or(lte(left, room), gt(deliveries.sentAmount, 0)))
+      : undefined;
 
   const job = await getDb().transaction(async (tx) => {
     const [next] = await tx
-      .select({ id: deliveries.id, amount: deliveries.amount })
+      .select({ id: deliveries.id, amount: deliveries.amount, sentAmount: deliveries.sentAmount })
       .from(deliveries)
       .innerJoin(orders, eq(orders.id, deliveries.orderId))
       .where(
         and(
           eq(deliveries.status, "queued"),
           // Only orders still waiting to be sent (an admin may have handled one meanwhile). A job
-          // another account was refused for is already "processing": it may be taken again.
-          or(eq(orders.status, "paid"), and(eq(orders.status, "processing"), isNotNull(deliveries.sendingAt))),
-          funds === null ? undefined : lte(deliveries.amount, funds),
+          // another account was refused for, or sent a part of, is already "processing".
+          or(
+            eq(orders.status, "paid"),
+            and(eq(orders.status, "processing"), or(isNotNull(deliveries.sendingAt), gt(deliveries.sentAmount, 0))),
+          ),
+          funds === null ? undefined : or(lte(left, funds), splitFits),
         ),
       )
       .orderBy(asc(deliveries.queuedAt), asc(deliveries.id))
       .limit(1)
       .for("update", { skipLocked: true, of: deliveries });
     if (!next) return null;
-    const sender = usesSenders ? pickSender(senders, next.amount, now, currentSender) : null;
-    if (usesSenders && !sender) return null;
+    const rest = next.amount - next.sentAmount;
+    const plan = usesSenders
+      ? planPart(senders, rest, now, currentSender, next.sentAmount > 0 || rest <= room)
+      : { sender: null, amount: rest };
+    if (!plan) return null;
+    const { sender } = plan;
     const [claimed] = await tx
       .update(deliveries)
       .set({
@@ -237,6 +271,7 @@ export async function claimJob(
         // The switch in effect when it is taken, so turning dry run off also applies to waiting jobs.
         dryRun: config.dryRun,
         senderAccountId: sender?.id ?? null,
+        partAmount: plan.amount,
       })
       .where(and(eq(deliveries.id, next.id), eq(deliveries.status, "queued")))
       .returning();
@@ -249,7 +284,7 @@ export async function claimJob(
       id: row.id,
       robloxUserId: row.robloxUserId,
       username: row.account,
-      amount: row.amount,
+      amount: row.partAmount ?? row.amount,
       dryRun: row.dryRun,
       leaseUntil: leaseUntil.toISOString(),
       sender: sender ? { id: sender.id, username: sender.username } : null,
@@ -287,9 +322,11 @@ export async function markSending(
       return { ok: false, error: "wrongSender" };
     }
     if (balanceBefore !== null) await noteSenderBalance({ id: job.senderAccountId }, balanceBefore);
+    // The phone can't always read the balance: the cookie can. It proves later that nothing was sent.
+    else balanceBefore = await liveSenderBalance(job.senderAccountId);
   }
-  // Taken again after another account was refused: the order is already "processing".
-  const resumed = job.sendingAt !== null;
+  // Another account was refused or sent a part before: the order is already "processing".
+  const resumed = job.sendingAt !== null || job.sentAmount > 0;
 
   // First the job (atomic: only one "sending" ever wins), then the order.
   const [sending] = await db
@@ -361,14 +398,26 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
     };
   }
 
+  const partAmount = job.partAmount ?? job.amount - job.sentAmount;
+  let balanceAfter = report.balanceAfter ?? null;
+  // Refused for the sender's limit / balance: an unchanged balance lets another account take over.
+  if (
+    balanceAfter === null &&
+    job.status === "sending" &&
+    job.senderAccountId &&
+    report.outcome === "refused" &&
+    isSenderRefusal(report.code)
+  ) {
+    balanceAfter = await liveSenderBalance(job.senderAccountId);
+  }
   const verdict = judgeReport({
     from: job.status,
     outcome: report.outcome,
     dryRun: job.dryRun,
     attempts: job.attempts,
-    amount: job.amount,
+    amount: partAmount,
     balanceBefore: job.balanceBefore,
-    balanceAfter: report.balanceAfter ?? null,
+    balanceAfter,
     hasScreenshot: Boolean(report.screenshot && report.screenshot.size > 0),
     code: report.code,
   });
@@ -386,25 +435,46 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
   }
 
   const now = new Date();
-  const requeued = verdict.status === "queued";
-  const [updated] = await db
-    .update(deliveries)
-    .set({
-      status: verdict.status,
-      finishedAt: requeued ? null : now,
-      balanceAfter: report.balanceAfter ?? null,
-      // Our verdict's code; the agent's own code (e.g. RECIPIENT_LIMIT) goes in front of its message.
-      errorCode: verdict.code ?? null,
-      errorMessage: clip(
-        [report.code && `[${report.code.slice(0, 60)}]`, report.message].filter(Boolean).join(" "),
-        500,
-      ),
-      ...(shotFile ? { screenshot: shotFile } : {}),
-      // Back in the queue: free for any agent and account (a refused account is skipped from now on).
-      ...(requeued ? { agentId: null, senderAccountId: null, claimedAt: null, leaseUntil: null } : {}),
-    })
-    .where(and(eq(deliveries.id, jobId), eq(deliveries.status, job.status)))
-    .returning({ id: deliveries.id });
+  const sentAmount = job.sentAmount + (verdict.status === "sent" ? partAmount : 0);
+  // This part arrived, but the order isn't complete: back in the queue for the next account.
+  const partial = verdict.status === "sent" && sentAmount < job.amount;
+  const status = partial ? "queued" : verdict.status;
+  const requeued = status === "queued";
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(deliveries)
+      .set({
+        status,
+        sentAmount,
+        finishedAt: requeued ? null : now,
+        balanceAfter,
+        // Our verdict's code; the agent's own code (e.g. RECIPIENT_LIMIT) goes in front of its message.
+        errorCode: verdict.code ?? null,
+        errorMessage: clip(
+          [report.code && `[${report.code.slice(0, 60)}]`, report.message].filter(Boolean).join(" "),
+          500,
+        ),
+        ...(shotFile ? { screenshot: shotFile } : {}),
+        // Back in the queue: free for any agent and account (a refused account is skipped from now on).
+        ...(requeued
+          ? { agentId: null, senderAccountId: null, claimedAt: null, leaseUntil: null, partAmount: null }
+          : {}),
+        // The next part starts clean: it has not reached Send yet.
+        ...(partial ? { sendingAt: null, attempts: 0, balanceBefore: null, errorMessage: null } : {}),
+      })
+      .where(and(eq(deliveries.id, jobId), eq(deliveries.status, job.status)))
+      .returning({ id: deliveries.id });
+    if (row && verdict.status === "sent") {
+      await tx.insert(deliveryParts).values({
+        deliveryId: jobId,
+        senderAccountId: job.senderAccountId,
+        agentId: agent.id,
+        amount: partAmount,
+        sentAt: job.sendingAt ?? now,
+      });
+    }
+    return Boolean(row);
+  });
   if (!updated) {
     if (proofFile) await deleteDeliveryProof(proofFile);
     if (shotFile) await deleteAgentShot(shotFile);
@@ -418,7 +488,7 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
     .update(deliveryAgents)
     .set({
       failStreak: streak,
-      ...(typeof report.balanceAfter === "number" ? { balance: report.balanceAfter } : {}),
+      ...(balanceAfter !== null ? { balance: balanceAfter } : {}),
       ...(pause ? { pausedAt: now, pauseReason: `${streak} pengiriman gagal berturut-turut` } : {}),
     })
     .where(eq(deliveryAgents.id, agent.id));
@@ -426,18 +496,21 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
   // The switcher: this account rests (limit) or shows its real balance, so the next job goes elsewhere.
   if (job.senderAccountId) {
     if (verdict.senderRefusal) {
-      await markSenderRefusal(job.senderAccountId, verdict.senderRefusal, report.balanceAfter ?? null);
-    } else if (typeof report.balanceAfter === "number") {
-      await noteSenderBalance({ id: job.senderAccountId }, report.balanceAfter);
+      await markSenderRefusal(job.senderAccountId, verdict.senderRefusal, balanceAfter);
+    } else if (balanceAfter !== null) {
+      await noteSenderBalance({ id: job.senderAccountId }, balanceAfter);
+    } else if (verdict.status === "sent") {
+      await spendSenderBalance(job.senderAccountId, partAmount);
     }
   }
 
   let completed = false;
-  if (verdict.status === "sent") completed = await completeDeliveredOrder(job.orderId, proofFile);
+  if (proofFile) await attachProof(job.orderId, proofFile);
+  if (status === "sent") completed = await completeDeliveredOrder(job.orderId);
   return {
     ok: true,
     orderId: job.orderId,
-    status: verdict.status,
+    status,
     senderRefused: verdict.senderRefusal && job.senderAccountId ? job.senderAccountId : null,
     problem: verdict.status === "failed" || verdict.status === "needs_check",
     agentPaused: pause,
@@ -447,18 +520,19 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
 
 const clip = (value: string | null | undefined, max: number) => (value ? value.slice(0, max) : null);
 
-/** The proven send: screenshot to "bukti pengiriman", order completed (stock, stats as usual). */
-async function completeDeliveredOrder(orderId: string, proofFile: string | null): Promise<boolean> {
-  const db = getDb();
-  if (proofFile) {
-    await db
-      .update(orders)
-      .set({
-        deliveryProofs: sql`array_append(${orders.deliveryProofs}, ${proofFile})`,
-        deliveryProofAt: new Date(),
-      })
-      .where(and(eq(orders.id, orderId), sql`cardinality(${orders.deliveryProofs}) < ${orderConfig.deliveryProofMax}`));
-  }
+/** A proven send's screenshot becomes the buyer's "bukti pengiriman" (one per part). */
+async function attachProof(orderId: string, proofFile: string) {
+  await getDb()
+    .update(orders)
+    .set({
+      deliveryProofs: sql`array_append(${orders.deliveryProofs}, ${proofFile})`,
+      deliveryProofAt: new Date(),
+    })
+    .where(and(eq(orders.id, orderId), sql`cardinality(${orders.deliveryProofs}) < ${orderConfig.deliveryProofMax}`));
+}
+
+/** Everything was sent: the order is completed (stock, stats as usual). */
+async function completeDeliveredOrder(orderId: string): Promise<boolean> {
   try {
     await transitionOrder(orderId, "completed", {
       actor: "system",
@@ -496,7 +570,14 @@ export async function watchDeliveries(): Promise<WatchResult> {
   const expired = and(eq(deliveries.status, "claimed"), lt(deliveries.leaseUntil, now));
   const requeued = await db
     .update(deliveries)
-    .set({ status: "queued", agentId: null, senderAccountId: null, claimedAt: null, leaseUntil: null })
+    .set({
+      status: "queued",
+      agentId: null,
+      senderAccountId: null,
+      claimedAt: null,
+      leaseUntil: null,
+      partAmount: null,
+    })
     .where(and(expired, lt(deliveries.attempts, MAX_ATTEMPTS)))
     .returning({ id: deliveries.id });
   const gaveUp = await db

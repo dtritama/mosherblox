@@ -317,6 +317,7 @@ function JobSummary({ job }: { job: AdminDeliveryJob }) {
           job.senderUsername ? interpolate(t.jobs.from, { name: job.senderUsername }) : null,
           job.agentName ? interpolate(t.jobs.via, { name: job.agentName }) : null,
           job.attempts > 1 ? interpolate(t.jobs.attempts, { n: job.attempts }) : null,
+          jobProgress(job),
         ]
           .filter(Boolean)
           .join(" · ")}
@@ -330,6 +331,18 @@ function JobSummary({ job }: { job: AdminDeliveryJob }) {
       ) : null}
     </div>
   );
+}
+
+/** "100 dari 200 Robux sudah terkirim" while an order is shared by several accounts. */
+export const jobProgress = (job: AdminDeliveryJob) =>
+  job.sentAmount > 0 && job.sentAmount < job.amount
+    ? interpolate(t.jobs.progress, { sent: robux(job.sentAmount), total: robux(job.amount) })
+    : null;
+
+/** "Tandai terkirim" while the bot was sending only a part: what is left goes back to the bot. */
+function restAfterPart(job: AdminDeliveryJob) {
+  if (!job.reachedSend || job.partAmount === null) return 0;
+  return job.amount - job.sentAmount - job.partAmount;
 }
 
 export function JobStatus({ status }: { status: AdminDeliveryJob["status"] }) {
@@ -356,7 +369,16 @@ export function JobDialog({ choice, onClose }: { choice: JobChoice; onClose: () 
     <ModalShell title={interpolate(title, { id: job.orderId })} busy={busy} onClose={onClose}>
       {(close) => (
         <>
-          {kind === "sent" ? <p className="mt-2 text-sm text-ink-700">{t.jobs.confirmSent}</p> : null}
+          {kind === "sent" ? (
+            <p className="mt-2 text-sm text-ink-700">
+              {restAfterPart(job) > 0
+                ? interpolate(t.jobs.confirmSentPart, {
+                    part: robux(job.partAmount ?? 0),
+                    rest: robux(restAfterPart(job)),
+                  })
+                : t.jobs.confirmSent}
+            </p>
+          ) : null}
           {kind === "cancel" ? <p className="mt-2 text-sm text-ink-700">{t.jobs.confirmCancel}</p> : null}
           {needsCheck ? (
             <>

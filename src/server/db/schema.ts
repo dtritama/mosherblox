@@ -422,6 +422,10 @@ export const deliveries = pgTable(
     robloxUserId: bigint("roblox_user_id", { mode: "number" }).notNull(),
     account: text("account").notNull(),
     amount: integer("amount").notNull(),
+    /** Robux already sent for this job: it may go out in parts from several accounts (delivery_parts). */
+    sentAmount: integer("sent_amount").notNull().default(0),
+    /** What the agent holding it was told to send now (null = not taken yet). */
+    partAmount: integer("part_amount"),
     /** Dry run: the agent stops before the final Send and only sends a screenshot. */
     dryRun: boolean("dry_run").notNull().default(false),
     agentId: uuid("agent_id").references(() => deliveryAgents.id, { onDelete: "set null" }),
@@ -453,6 +457,28 @@ export const deliveries = pgTable(
     // Robux each sender account sent in the last day / 30 days (its Roblox limits).
     index("deliveries_sender_sent_idx").on(t.senderAccountId, t.status, t.finishedAt),
     check("deliveries_amount_check", sql`${t.amount} > 0`),
+    check("deliveries_sent_amount_check", sql`${t.sentAmount} >= 0 and ${t.sentAmount} <= ${t.amount}`),
+  ],
+);
+
+/** Every proven send. Usually one per delivery; more when several accounts shared one order. */
+export const deliveryParts = pgTable(
+  "delivery_parts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    deliveryId: uuid("delivery_id")
+      .notNull()
+      .references(() => deliveries.id, { onDelete: "cascade" }),
+    senderAccountId: uuid("sender_account_id").references(() => senderAccounts.id, { onDelete: "set null" }),
+    agentId: uuid("agent_id").references(() => deliveryAgents.id, { onDelete: "set null" }),
+    amount: integer("amount").notNull(),
+    /** When Send was tapped (counts towards the account's Roblox limits). */
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    index("delivery_parts_delivery_idx").on(t.deliveryId),
+    index("delivery_parts_sender_idx").on(t.senderAccountId, t.sentAt),
+    check("delivery_parts_amount_check", sql`${t.amount} > 0`),
   ],
 );
 

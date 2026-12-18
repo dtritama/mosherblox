@@ -655,13 +655,13 @@ export const adminCopy = {
     },
     senders: {
       title: "Akun pengirim",
-      hint: "Akun Roblox yang mengirim Robux. Bot memilih akun yang saldo dan sisa limitnya cukup untuk tiap pesanan, dan pindah ke akun lain kalau Roblox menolak karena limit.",
+      hint: "Akun Roblox yang mengirim Robux. Bot memilih akun yang saldo dan sisa limitnya cukup untuk tiap pesanan, dan pindah ke akun lain kalau Roblox menolak karena limit. Kalau satu akun tidak cukup, sisa saldonya dikirim dulu lalu akun lain mengirim sisanya.",
       add: "Tambah akun",
       empty: "Belum ada akun pengirim. Tanpa akun di sini, bot memakai akun yang sedang login di HP.",
       balance: "Saldo",
       unknown: "belum diketahui",
       checkedAt: "dicek {time}",
-      day: "24 jam",
+      day: "Hari ini (reset 07.05 WIB)",
       month: "30 hari",
       noLimit: "tanpa batas",
       canSend: "Bisa kirim sampai {n} Robux",
@@ -696,16 +696,16 @@ export const adminCopy = {
       removeCookie: "Hapus cookie yang tersimpan",
       phoneLabel: "Dipasang di HP",
       phoneNone: "Belum ada",
-      dailyLimit: "Limit 24 jam (Robux)",
+      dailyLimit: "Limit harian (Robux)",
       monthlyLimit: "Limit 30 hari (Robux)",
-      limitHint: "Roblox: 5.000/hari dan 10.000/bulan dengan 2-Step Verification. Kosong = tanpa batas.",
+      limitHint: "Roblox: 5.000/hari (reset jam 7 pagi WIB) dan 10.000/bulan dengan 2-Step Verification. Kosong = tanpa batas.",
       enabled: "Boleh dipakai mengirim",
       save: "Simpan",
       saving: "Mengecek…",
       cancel: "Batal",
       confirmRemove: "Hapus akun @{name}? Riwayat kirimannya tetap tersimpan.",
       sentNote:
-        "Roblox tidak punya API resmi untuk total kiriman, jadi angka 24 jam / 30 hari dihitung dari kiriman bot sendiri. Kiriman manual dari akun ini tidak terhitung.",
+        "Roblox tidak punya API resmi untuk total kiriman, jadi angka hari ini / 30 hari dihitung dari kiriman bot sendiri. Kiriman manual dari akun ini tidak terhitung.",
     },
     jobs: {
       title: "Perlu dicek",
@@ -716,6 +716,7 @@ export const adminCopy = {
       from: "dari @{name}",
       via: "lewat {name}",
       attempts: "percobaan {n}",
+      progress: "{sent} dari {total} Robux sudah terkirim",
       reachedSend:
         "Tombol Send sudah ditekan. Cek riwayat transaksi akun pengirim dulu sebelum mencoba lagi, supaya Robux tidak terkirim dua kali.",
       shot: "Lihat screenshot",
@@ -726,6 +727,8 @@ export const adminCopy = {
       confirmRetryTitle: "Kirim ulang pesanan {id}?",
       confirmSentTitle: "Tandai {id} terkirim?",
       confirmSent: "Pesanan langsung selesai dan pembeli melihat Robux-nya sudah terkirim.",
+      confirmSentPart:
+        "Bot baru mengirim sebagian: {part} Robux dicatat terkirim, lalu sisa {rest} Robux masuk antrean lagi dan dikirim bot.",
       confirmCancelTitle: "Batalkan auto-kirim {id}?",
       confirmCancel: "Bot tidak akan mengirim pesanan ini. Selesaikan pesanannya sendiri di halaman pesanan.",
       confirm: "Ya, lanjut",
@@ -758,6 +761,7 @@ export const adminCopy = {
     errors: {
       forbidden: "Hanya pemilik yang bisa mengubah ini.",
       invalid: "Ada isian yang belum benar.",
+      unknownUser: "Username ini tidak ditemukan di Roblox.",
       notFound: "Data ini sudah tidak ada. Muat ulang halaman.",
       duplicate: "Sudah ada (nama atau username sama).",
       badCookie: "Cookie-nya tidak terlihat benar. Salin seluruh nilai .ROBLOSECURITY.",
@@ -783,6 +787,7 @@ export const adminCopy = {
       waiting: "Menunggu HP yang bebas dan akun pengirim yang cukup saldonya.",
       working: "Bot sedang mengirim. Jangan kirim manual.",
       sent: "Terkirim otomatis. Screenshot-nya ada di Bukti pengiriman.",
+      split: "Dikirim dari beberapa akun",
       manage: "Buka halaman Auto-kirim",
     },
     bulk: {

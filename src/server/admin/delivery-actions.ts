@@ -7,6 +7,7 @@ import { updateTag } from "next/cache";
 import { requireAdmin } from "@/server/auth/admin";
 import { getDb, schema } from "@/server/db";
 import { DELIVERY_CONFIG_KEY, parseDeliveryConfig } from "@/lib/delivery/config";
+import { markSentSplit } from "@/lib/delivery/status";
 import { hashAgentToken } from "@/server/delivery/agent-api";
 import {
   checkSenderCookie,
@@ -15,7 +16,8 @@ import {
   sealCookie,
   type CookieCheck,
 } from "@/server/delivery/sender-cookie";
-import { refreshSender } from "@/server/delivery/senders";
+import { refreshSender, spendSenderBalance } from "@/server/delivery/senders";
+import { lookupRobloxUser } from "@/server/roblox/users";
 import { queueDeliveries } from "@/server/delivery/service";
 import { notifyTeam } from "@/server/jobs/queue";
 import { OrderTransitionError, transitionOrder } from "@/server/orders/service";
@@ -37,6 +39,7 @@ export type DeliveryActionError =
   | "cookieRejected"
   | "noKey"
   | "notAllowed"
+  | "unknownUser"
   | "confirmRequired"
   | "autoOff"
   | "unavailable";
@@ -166,7 +169,14 @@ export async function deleteAgentAction(id: string): Promise<DeliveryActionState
     // Not while it holds a job before Send: that one goes back to the queue first.
     await getDb()
       .update(deliveries)
-      .set({ status: "queued", agentId: null, senderAccountId: null, claimedAt: null, leaseUntil: null })
+      .set({
+        status: "queued",
+        agentId: null,
+        senderAccountId: null,
+        claimedAt: null,
+        leaseUntil: null,
+        partAmount: null,
+      })
       .where(and(eq(deliveries.agentId, id), eq(deliveries.status, "claimed")));
     await getDb().delete(deliveryAgents).where(eq(deliveryAgents.id, id));
     return { ok: true };
@@ -216,10 +226,15 @@ export async function saveSenderAction(input: {
       username = checked.username;
     }
     if (!id && !username) return { error: "invalid" };
+    // Without a cookie Roblox's public lookup gives the user ID (the phone needs it to recognise the account).
+    const found = !checked && username ? await lookupRobloxUser(username).catch(() => undefined) : undefined;
+    if (found === null) return { error: "unknownUser" };
+    if (found) username = found.name;
 
     const now = new Date();
     const values = {
       ...(username ? { username } : {}),
+      ...(found ? { robloxUserId: found.id } : {}),
       agentId: agentId || null,
       enabled: input?.enabled !== false,
       dailyLimit,
@@ -286,7 +301,14 @@ export async function deleteSenderAction(id: string): Promise<DeliveryActionStat
     // Jobs planned for it but not yet at Send go back to the queue (another account takes them).
     await getDb()
       .update(deliveries)
-      .set({ status: "queued", agentId: null, senderAccountId: null, claimedAt: null, leaseUntil: null })
+      .set({
+        status: "queued",
+        agentId: null,
+        senderAccountId: null,
+        claimedAt: null,
+        leaseUntil: null,
+        partAmount: null,
+      })
       .where(and(eq(deliveries.senderAccountId, id), eq(deliveries.status, "claimed")));
     await getDb().delete(senderAccounts).where(eq(senderAccounts.id, id));
     return { ok: true };
@@ -322,6 +344,7 @@ export async function retryDeliveryAction(id: string, checked: boolean): Promise
         attempts: 0,
         agentId: null,
         senderAccountId: null,
+        partAmount: null,
         claimedAt: null,
         leaseUntil: null,
         finishedAt: null,
@@ -337,17 +360,65 @@ export async function retryDeliveryAction(id: string, checked: boolean): Promise
   });
 }
 
-/** The admin checked: the Robux did arrive. Completes the order like the bot would. */
+/**
+ * The admin checked: the Robux did arrive. Completes the order like the bot would — or, when the bot
+ * was sending only a part of it, counts that part and puts the rest back in the queue.
+ */
 export async function markDeliverySentAction(id: string): Promise<DeliveryActionState> {
   return run(false, async (adminId) => {
     if (!UUID.test(String(id))) return { error: "invalid" };
     const db = getDb();
-    const [job] = await db
-      .update(deliveries)
-      .set({ status: "sent", finishedAt: new Date(), updatedBy: adminId, errorCode: "MARKED_BY_ADMIN" })
-      .where(and(eq(deliveries.id, id), eq(deliveries.status, "needs_check")))
-      .returning({ orderId: deliveries.orderId });
-    if (!job) return { error: "notAllowed" };
+    const result = await db.transaction(async (tx) => {
+      const [job] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).limit(1).for("update");
+      if (job?.status !== "needs_check") return null;
+      const { rest, part, byBot } = markSentSplit(job);
+      const now = new Date();
+      if (byBot) {
+        await tx.insert(schema.deliveryParts).values({
+          deliveryId: id,
+          senderAccountId: job.senderAccountId,
+          agentId: job.agentId,
+          amount: part,
+          sentAt: job.sendingAt ?? now,
+        });
+      }
+      const partial = part < rest;
+      await tx
+        .update(deliveries)
+        .set(
+          partial
+            ? {
+                status: "queued",
+                sentAmount: job.sentAmount + part,
+                partAmount: null,
+                attempts: 0,
+                agentId: null,
+                senderAccountId: null,
+                claimedAt: null,
+                leaseUntil: null,
+                sendingAt: null,
+                finishedAt: null,
+                balanceBefore: null,
+                balanceAfter: null,
+                errorCode: null,
+                errorMessage: null,
+                updatedBy: adminId,
+              }
+            : {
+                status: "sent",
+                sentAmount: job.amount,
+                finishedAt: now,
+                updatedBy: adminId,
+                errorCode: "MARKED_BY_ADMIN",
+              },
+        )
+        .where(eq(deliveries.id, id));
+      return { job, part, partial, byBot };
+    });
+    if (!result) return { error: "notAllowed" };
+    const { job } = result;
+    if (result.byBot && job.senderAccountId) await spendSenderBalance(job.senderAccountId, result.part);
+    if (result.partial) return { ok: true };
     try {
       const [order] = await db
         .select({ status: schema.orders.status })

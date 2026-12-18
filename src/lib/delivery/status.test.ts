@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseDeliveryConfig } from "./config";
-import { canMoveDelivery, judgeReport, MAX_ATTEMPTS, type AgentOutcome, type DeliveryStatus } from "./status";
+import {
+  canMoveDelivery,
+  judgeReport,
+  markSentSplit,
+  MAX_ATTEMPTS,
+  type AgentOutcome,
+  type DeliveryStatus,
+} from "./status";
 
 const report = (from: DeliveryStatus, outcome: AgentOutcome, extra: Partial<Parameters<typeof judgeReport>[0]> = {}) =>
   judgeReport({
@@ -98,4 +105,13 @@ test("delivery config falls back per field", () => {
     maxAmount: 1000,
     gapSeconds: 5,
   });
+});
+
+test("mark sent: only the part the bot was sending counts", () => {
+  const job = { amount: 200, sentAmount: 0, partAmount: 100, dryRun: false, sendingAt: new Date() };
+  assert.deepEqual(markSentSplit(job), { rest: 200, part: 100, byBot: true });
+  assert.deepEqual(markSentSplit({ ...job, sentAmount: 100 }), { rest: 100, part: 100, byBot: true });
+  // Dry run / never reached Send: the admin sent everything by hand.
+  assert.deepEqual(markSentSplit({ ...job, dryRun: true }), { rest: 200, part: 200, byBot: false });
+  assert.deepEqual(markSentSplit({ ...job, sendingAt: null }), { rest: 200, part: 200, byBot: false });
 });

@@ -92,6 +92,13 @@
       "when": 1797602341264,
       "tag": "0012_sender_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797620077392,
+      "tag": "0013_split_deliveries",
+      "breakpoints": true
     }
   ]
 }
