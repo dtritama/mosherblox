@@ -206,11 +206,6 @@ Rules:
   `/admin/order-logins/[id]`, no-store); `transitionOrder()` wipes it on completed / failed / expired, the worker
   purges leftovers. Never put it in Discord, CSV, Check Order or logs. The FAQ answer about passwords says only Plus
   asks for it.
-- **Sending Send Username orders** (no bot: Roblox only allows "Send Robux" in its app, so the
-  server never sends Robux and stores no Roblox login). On a paid / processing order the admin's
-  Robux box has "Kirim di app Roblox" (`lib/roblox-links.ts`, `roblox://navigation/currency_transfer`
-  with the buyer's user ID, as roblox.com's own Send button uses) → the admin sends in the app, then
-  "Tandai selesai".
 - **Roblox account check:** username fields (Robux panel, product dialog for username delivery)
   show `RobloxAccountCheck` — display name + avatar via `server/roblox/*` (Roblox public APIs,
   cached 1 h, rate-limited) and a required "Ya, ini akun Roblox saya" (`confirmedAccount`). The
