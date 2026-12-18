@@ -21,6 +21,8 @@ npm run db:generate  # after editing src/server/db/schema.ts → new SQL file in
 npm run db:migrate   # apply migrations (drizzle-kit reads .env.local via @next/env)
 npm run db:seed      # reset the 4 dev sample orders (refuses non-local databases)
 npm run admin:create -- --email you@example.com --name "Name" [--role owner|staff]  # asks password; resets if exists
+npm run agent:create -- --name "Redfinger 1"  # delivery agent token, printed once (auto-delivery)
+npm test             # unit tests (node:test via tsx): src/**/*.test.ts
 npm run reviews:discord [-- --example | --dry-run | --from N]  # post approved reviews (live site) to DISCORD_REVIEWS_WEBHOOK_URL
 npm run worker       # background worker (expire unpaid orders, Discord pings) — run next to `npm run dev`
 npm run worker:build # bundle → dist/worker.mjs, run with: node --conditions=react-server dist/worker.mjs
@@ -231,6 +233,13 @@ Rules:
   products. Reviews: one per completed order (Check Order, order ID + WhatsApp), shown only after
   admin approval in `/admin/reviews`; approving one queues `reviewApproved` → `reviewMessage()` to `DISCORD_REVIEWS_WEBHOOK_URL` (silent; stars, text, item, masked name; older ones were posted with `npm run reviews:discord`, same look — change both); home shows 9 per page (`sections/review-pages.tsx`, more from `GET /api/reviews?page=`); the home sections hide themselves while empty — never add
   placeholder or invented reviews/numbers.
+- **Automatic Robux delivery** (branch `feat/auto-delivery`, plan + agent API in `docs/auto-delivery.md`): an admin
+  marking a Send Username order paid queues a `deliveries` job (`server/delivery/service.ts`, switches in `settings`
+  `delivery.config`, default off + dry run). Delivery agents (phones, `delivery_agents`, token hash only) call
+  `/api/agent/*`: claim (SKIP LOCKED, balance-aware) → "sending" (order → processing; never re-sent automatically
+  after this) → result with screenshot; only a proven send completes the order (screenshot = bukti pengiriman).
+  Unclear / refused → `needs_check` / `failed` + team ping. An admin handling the order by hand cancels jobs not yet
+  at Send (`transitionOrder`). Worker `delivery.watch`: leases, stuck sends, backlog. Rules: `lib/delivery/status.ts`.
 - Order IDs: `MB-` + 8 chars from an unambiguous alphabet (`lib/orders/order-id.ts`).
 - Server Components by default; `"use client"` only for interactivity. Motion via `LazyMotion` +
   `m.*` components, `MotionConfig reducedMotion="user"`.

@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseDeliveryConfig } from "./config";
+import { canMoveDelivery, judgeReport, MAX_ATTEMPTS, type AgentOutcome, type DeliveryStatus } from "./status";
+
+const report = (from: DeliveryStatus, outcome: AgentOutcome, extra: Partial<Parameters<typeof judgeReport>[0]> = {}) =>
+  judgeReport({
+    from,
+    outcome,
+    dryRun: false,
+    attempts: 1,
+    amount: 1000,
+    balanceBefore: null,
+    balanceAfter: null,
+    hasScreenshot: true,
+    ...extra,
+  });
+
+test("a job that reached Send never goes back to the queue by itself", () => {
+  assert.equal(canMoveDelivery("sending", "queued"), false);
+  for (const outcome of ["sent", "refused", "unclear", "aborted", "dryRun"] as const) {
+    assert.notEqual(report("sending", outcome)?.status, "queued");
+  }
+});
+
+test("finished jobs are final", () => {
+  assert.equal(canMoveDelivery("sent", "queued"), false);
+  assert.equal(canMoveDelivery("cancelled", "queued"), false);
+});
+
+test("a clean send with matching balance is sent", () => {
+  assert.deepEqual(report("sending", "sent", { balanceBefore: 5000, balanceAfter: 4000 }), {
+    status: "sent",
+    countsAsFailure: false,
+  });
+  // Balance unreadable: the success screen + screenshot are enough.
+  assert.equal(report("sending", "sent")?.status, "sent");
+});
+
+test("a send with the wrong balance drop or no screenshot goes to an admin", () => {
+  assert.equal(report("sending", "sent", { balanceBefore: 5000, balanceAfter: 5000 })?.code, "BALANCE_MISMATCH");
+  assert.equal(report("sending", "sent", { balanceBefore: 5000, balanceAfter: 3000 })?.status, "needs_check");
+  assert.equal(report("sending", "sent", { hasScreenshot: false })?.code, "NO_SCREENSHOT");
+});
+
+test("refused and unclear after Send", () => {
+  assert.equal(report("sending", "refused")?.status, "failed");
+  assert.equal(report("sending", "unclear")?.status, "needs_check");
+});
+
+test("giving up before Send queues again, until too many attempts", () => {
+  assert.equal(report("claimed", "aborted", { attempts: 1 })?.status, "queued");
+  assert.equal(report("claimed", "aborted", { attempts: MAX_ATTEMPTS })?.status, "failed");
+});
+
+test("reports that don't fit the job are refused", () => {
+  assert.equal(report("claimed", "sent"), null); // never said it was sending
+  assert.equal(report("claimed", "dryRun"), null); // not a dry-run job
+  assert.equal(report("queued", "sent"), null);
+  assert.equal(report("sent", "sent"), null);
+  assert.equal(report("sending", "aborted"), null);
+});
+
+test("dry run ends with an admin", () => {
+  assert.equal(report("claimed", "dryRun", { dryRun: true })?.code, "DRY_RUN");
+});
+
+test("delivery config falls back per field", () => {
+  assert.deepEqual(parseDeliveryConfig(null), { enabled: false, dryRun: true, maxAmount: 1000, gapSeconds: 5 });
+  assert.deepEqual(parseDeliveryConfig({ enabled: true, dryRun: false, maxAmount: 2.5, gapSeconds: 999 }), {
+    enabled: true,
+    dryRun: false,
+    maxAmount: 1000,
+    gapSeconds: 5,
+  });
+});

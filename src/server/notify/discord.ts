@@ -264,3 +264,127 @@ export async function postToDiscord(url: string, body: object) {
     throw new Error(`Discord webhook answered ${response.status} ${response.statusText}`);
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Automatic delivery (team channel). Only the Roblox account, amount and what went wrong: no
+// WhatsApp number, price or screenshot (that is in the admin panel).
+// ---------------------------------------------------------------------------------------------
+
+export interface DeliveryNotice {
+  orderId: string;
+  status: string;
+  account: string;
+  robloxUserId: number;
+  amount: number;
+  errorCode: string | null;
+  errorMessage: string | null;
+  agentName: string | null;
+}
+
+/** Why an admin has to look, in plain words. */
+const DELIVERY_PROBLEMS: Record<string, string> = {
+  REFUSED: "Roblox menolak pengiriman (tidak ada Robux yang keluar).",
+  UNCLEAR: "Bot tidak yakin pengirimannya berhasil.",
+  BALANCE_MISMATCH: "Saldo pengirim tidak turun sesuai jumlah.",
+  NO_SCREENSHOT: "Bot bilang terkirim tapi tidak ada screenshot.",
+  STUCK_SENDING: "Bot berhenti saat mengirim dan tidak kasih kabar.",
+  TOO_MANY_ATTEMPTS: "Bot gagal beberapa kali sebelum menekan Send.",
+  DRY_RUN: "Uji coba (dry run): berhenti sebelum Send, cek screenshot-nya.",
+};
+
+/** A job that needs a person: tags the same people as "Saya sudah bayar". */
+export function deliveryProblemMessage(
+  delivery: DeliveryNotice,
+  avatarUrl: string | null = null,
+  mentions: Mentions = mentionTargets(),
+) {
+  const sentMaybe =
+    delivery.errorCode === "UNCLEAR" ||
+    delivery.errorCode === "STUCK_SENDING" ||
+    delivery.errorCode === "BALANCE_MISMATCH";
+  return {
+    username: "MOSHERBLOX",
+    content: [
+      ...mentions.roles.map((id) => `<@&${id}>`),
+      ...mentions.users.map((id) => `<@${id}>`),
+      `Pengiriman otomatis perlu dicek: \`${delivery.orderId}\``,
+    ].join(" "),
+    allowed_mentions: { parse: [], roles: mentions.roles, users: mentions.users },
+    embeds: [
+      {
+        author: { name: delivery.errorCode === "DRY_RUN" ? "Uji coba pengiriman" : "Cek manual" },
+        title: `${formatNumber(delivery.amount, "id")} Robux untuk @${delivery.account}`,
+        url: adminUrl(delivery.orderId),
+        description: [
+          DELIVERY_PROBLEMS[delivery.errorCode ?? ""] ?? "Pengiriman otomatis tidak selesai.",
+          delivery.errorMessage ? `> ${md(delivery.errorMessage)}` : null,
+          sentMaybe
+            ? "**Jangan kirim ulang** sebelum cek riwayat transaksi akun pengirim: Robux mungkin sudah terkirim."
+            : null,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        color: PINK,
+        ...(avatarUrl ? { thumbnail: { url: avatarUrl } } : {}),
+        fields: [
+          { name: "Akun Roblox", value: `@${md(delivery.account)}\nID ${delivery.robloxUserId}`, inline: true },
+          { name: "Agent", value: delivery.agentName ? md(delivery.agentName) : "-", inline: true },
+          { name: "Pesanan", value: `\`${delivery.orderId}\``, inline: true },
+        ],
+        footer: { text: "MOSHERBLOX · klik judul untuk membuka pesanan di admin" },
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+export function agentPausedMessage(
+  agent: { name: string; pauseReason: string | null; balance: number | null; senderUsername: string | null },
+  mentions: Mentions = mentionTargets(),
+) {
+  return {
+    username: "MOSHERBLOX",
+    content: [
+      ...mentions.roles.map((id) => `<@&${id}>`),
+      ...mentions.users.map((id) => `<@${id}>`),
+      `Agent pengiriman **${md(agent.name)}** berhenti sendiri.`,
+    ].join(" "),
+    allowed_mentions: { parse: [], roles: mentions.roles, users: mentions.users },
+    embeds: [
+      {
+        title: `${agent.name} dijeda`,
+        description: [
+          agent.pauseReason ? md(agent.pauseReason) : null,
+          "Pesanan di antrian tetap aman dan diambil agent lain (kalau ada). Cek HP-nya (aplikasi Roblox, login, tombol), lalu lanjutkan agent di admin.",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        color: PINK,
+        fields: [
+          { name: "Akun pengirim", value: agent.senderUsername ? `@${md(agent.senderUsername)}` : "-", inline: true },
+          {
+            name: "Saldo",
+            value: agent.balance === null ? "-" : `${formatNumber(agent.balance, "id")} Robux`,
+            inline: true,
+          },
+        ],
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}
+
+export function deliveryBacklogMessage(info: { waiting: number; oldestMinutes: number; agentsOnline: number }) {
+  return {
+    username: "MOSHERBLOX",
+    allowed_mentions: { parse: [] },
+    embeds: [
+      {
+        title: info.agentsOnline === 0 ? "Tidak ada agent pengiriman yang online" : "Antrian pengiriman lambat",
+        description: `${formatNumber(info.waiting, "id")} pesanan menunggu, yang paling lama sudah ${info.oldestMinutes} menit. Agent online: ${info.agentsOnline}.`,
+        color: PINK,
+        timestamp: new Date().toISOString(),
+      },
+    ],
+  };
+}

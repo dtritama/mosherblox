@@ -1,0 +1,506 @@
+import "server-only";
+import { and, asc, count, eq, gte, isNull, lt, lte, min, sql } from "drizzle-orm";
+import { getDb, schema } from "@/server/db";
+import type { DeliveryAgentRow, DeliveryRow } from "@/server/db/schema";
+import { orderConfig } from "@/data/orders";
+import {
+  DELIVERY_CONFIG_KEY,
+  defaultDeliveryConfig,
+  parseDeliveryConfig,
+  type DeliveryConfig,
+} from "@/lib/delivery/config";
+import { judgeReport, PAUSE_AFTER_FAILURES, MAX_ATTEMPTS, type AgentOutcome } from "@/lib/delivery/status";
+import { OrderTransitionError, transitionOrder } from "@/server/orders/service";
+import {
+  deleteAgentShot,
+  deleteDeliveryProof,
+  saveAgentShot,
+  saveDeliveryProof,
+} from "@/server/payments/proof-storage";
+
+/**
+ * Automatic Robux delivery (Send Username). MOSHERBLOX keeps the queue and decides; delivery agents
+ * (phones) only send. Statuses and their rules: lib/delivery/status.ts. Order statuses still change
+ * only through transitionOrder(): paid → processing when an agent starts sending, → completed when
+ * the send is proven. Plan and reasons: docs/auto-delivery.md.
+ */
+
+const { deliveries, deliveryAgents, orders } = schema;
+
+/** How long an agent may hold a job before tapping Send; after that it goes back to the queue. */
+export const LEASE_SECONDS = 120;
+/** A job still `sending` after this long goes to an admin ("Cek manual"). Never sent again by itself. */
+export const SENDING_TIMEOUT_MINUTES = 5;
+/** An agent counts as online when it checked in within this time. */
+export const AGENT_ONLINE_SECONDS = 180;
+
+// ---------------------------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------------------------
+
+/** Read fresh (no cache): the switches must apply at once. A database problem = everything off. */
+export async function getDeliveryConfig(): Promise<DeliveryConfig> {
+  try {
+    const [row] = await getDb()
+      .select({ value: schema.settings.value })
+      .from(schema.settings)
+      .where(eq(schema.settings.key, DELIVERY_CONFIG_KEY))
+      .limit(1);
+    return parseDeliveryConfig(row?.value);
+  } catch (error) {
+    console.error("[delivery] config read failed, auto-send off", error);
+    return { ...defaultDeliveryConfig, enabled: false };
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Queueing
+// ---------------------------------------------------------------------------------------------
+
+export type QueueResult =
+  | { orderId: string; queued: true; deliveryId: string }
+  | {
+      orderId: string;
+      queued: false;
+      reason: "off" | "notFound" | "notPaid" | "notSendUsername" | "noRobloxId" | "preorder" | "overMax" | "exists";
+    };
+
+/**
+ * Put paid Send Username orders in the delivery queue (first paid, first sent). Called after an
+ * admin marks orders paid; `force` = an admin's "Kirim otomatis" (skips the pre-order and maximum
+ * rules, not the others). Never throws for one bad order; the caller logs the results.
+ */
+export async function queueDeliveries(
+  orderIds: string[],
+  options: { force?: boolean; adminId?: string } = {},
+): Promise<QueueResult[]> {
+  const config = await getDeliveryConfig();
+  const db = getDb();
+  const results: QueueResult[] = [];
+  for (const orderId of orderIds) {
+    if (!config.enabled) {
+      results.push({ orderId, queued: false, reason: "off" });
+      continue;
+    }
+    const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    const reason: Extract<QueueResult, { queued: false }>["reason"] | null = !order
+      ? "notFound"
+      : order.status !== "paid"
+        ? "notPaid"
+        : order.kind !== "robux" || order.robuxMethod !== "send-username" || !order.robuxAmount
+          ? "notSendUsername"
+          : !order.robloxUserId
+            ? "noRobloxId"
+            : order.isPreorder && !options.force
+              ? "preorder"
+              : order.robuxAmount > config.maxAmount && !options.force
+                ? "overMax"
+                : null;
+    if (reason || !order) {
+      results.push({ orderId, queued: false, reason: reason ?? "notFound" });
+      continue;
+    }
+    const [row] = await db
+      .insert(deliveries)
+      .values({
+        orderId,
+        robloxUserId: order.robloxUserId!,
+        account: order.account,
+        amount: order.robuxAmount!,
+        updatedBy: options.adminId ?? null,
+      })
+      .onConflictDoNothing({ target: deliveries.orderId })
+      .returning({ id: deliveries.id });
+    results.push(row ? { orderId, queued: true, deliveryId: row.id } : { orderId, queued: false, reason: "exists" });
+  }
+  return results;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Agent side: heartbeat, claim, "sending now", result
+// ---------------------------------------------------------------------------------------------
+
+export interface AgentReportInfo {
+  balance?: number | null;
+  senderUsername?: string | null;
+  appVersion?: string | null;
+}
+
+/** Remember that the agent is alive (and its balance), on every call it makes. */
+export async function touchAgent(agentId: string, info: AgentReportInfo = {}) {
+  await getDb()
+    .update(deliveryAgents)
+    .set({
+      lastSeenAt: new Date(),
+      ...(typeof info.balance === "number" ? { balance: info.balance } : {}),
+      ...(info.senderUsername ? { senderUsername: info.senderUsername } : {}),
+      ...(info.appVersion ? { appVersion: info.appVersion } : {}),
+    })
+    .where(eq(deliveryAgents.id, agentId));
+}
+
+/** What an agent receives: only who gets how much. No order details, prices or contact data. */
+export interface AgentJob {
+  id: string;
+  robloxUserId: number;
+  username: string;
+  amount: number;
+  dryRun: boolean;
+  /** Report "sending" before this time, or the job may be given to another agent. */
+  leaseUntil: string;
+}
+
+export type ClaimResult = { job: AgentJob | null; reason?: "off" | "paused" | "empty" };
+
+/**
+ * Hand the oldest waiting job to this agent. Rows are locked with SKIP LOCKED, so two agents asking
+ * at the same moment never get the same job. An agent only gets a job its balance can pay for.
+ */
+export async function claimJob(agent: DeliveryAgentRow, balance: number | null): Promise<ClaimResult> {
+  const config = await getDeliveryConfig();
+  if (!config.enabled) return { job: null, reason: "off" };
+  if (agent.pausedAt || !agent.enabled) return { job: null, reason: "paused" };
+  const funds = balance ?? agent.balance;
+  const now = new Date();
+  const leaseUntil = new Date(now.getTime() + LEASE_SECONDS * 1000);
+
+  const job = await getDb().transaction(async (tx) => {
+    const [next] = await tx
+      .select({ id: deliveries.id })
+      .from(deliveries)
+      .innerJoin(orders, eq(orders.id, deliveries.orderId))
+      .where(
+        and(
+          eq(deliveries.status, "queued"),
+          // Only orders still waiting to be sent (an admin may have handled one meanwhile).
+          eq(orders.status, "paid"),
+          funds === null ? undefined : lte(deliveries.amount, funds),
+        ),
+      )
+      .orderBy(asc(deliveries.queuedAt), asc(deliveries.id))
+      .limit(1)
+      .for("update", { skipLocked: true, of: deliveries });
+    if (!next) return null;
+    const [claimed] = await tx
+      .update(deliveries)
+      .set({
+        status: "claimed",
+        agentId: agent.id,
+        attempts: sql`${deliveries.attempts} + 1`,
+        claimedAt: now,
+        leaseUntil,
+        // The switch in effect when it is taken, so turning dry run off also applies to waiting jobs.
+        dryRun: config.dryRun,
+      })
+      .where(and(eq(deliveries.id, next.id), eq(deliveries.status, "queued")))
+      .returning();
+    return claimed ?? null;
+  });
+  if (!job) return { job: null, reason: "empty" };
+  return {
+    job: {
+      id: job.id,
+      robloxUserId: job.robloxUserId,
+      username: job.account,
+      amount: job.amount,
+      dryRun: job.dryRun,
+      leaseUntil: leaseUntil.toISOString(),
+    },
+  };
+}
+
+export type SendingResult = { ok: true } | { ok: false; error: "notFound" | "notClaimed" | "dryRun" | "cancelled" };
+
+/**
+ * The agent is about to tap Send. From here on the job is never sent again automatically. If the
+ * order is no longer waiting (an admin handled it), the agent is told to stop: nothing was sent yet.
+ */
+export async function markSending(
+  agentId: string,
+  jobId: string,
+  balanceBefore: number | null,
+): Promise<SendingResult> {
+  const db = getDb();
+  const [job] = await db.select().from(deliveries).where(eq(deliveries.id, jobId)).limit(1);
+  if (!job || job.agentId !== agentId) return { ok: false, error: "notFound" };
+  if (job.dryRun) return { ok: false, error: "dryRun" };
+  if (job.status !== "claimed") return { ok: false, error: job.status === "cancelled" ? "cancelled" : "notClaimed" };
+
+  // First the job (atomic: only one "sending" ever wins), then the order.
+  const [sending] = await db
+    .update(deliveries)
+    .set({ status: "sending", sendingAt: new Date(), balanceBefore, leaseUntil: null })
+    .where(and(eq(deliveries.id, jobId), eq(deliveries.status, "claimed"), eq(deliveries.agentId, agentId)))
+    .returning({ id: deliveries.id });
+  if (!sending) return { ok: false, error: "notClaimed" };
+
+  try {
+    await transitionOrder(job.orderId, "processing", {
+      actor: "system",
+      note: "Pengiriman otomatis dimulai",
+      expectedFrom: "paid",
+    });
+    return { ok: true };
+  } catch (error) {
+    // The order moved on meanwhile: Send was not tapped yet (we haven't answered), so stop safely.
+    await db
+      .update(deliveries)
+      .set({ status: "cancelled", finishedAt: new Date(), errorCode: "ORDER_CHANGED" })
+      .where(eq(deliveries.id, jobId));
+    if (!(error instanceof OrderTransitionError)) throw error;
+    return { ok: false, error: "cancelled" };
+  }
+}
+
+export interface AgentReport {
+  outcome: AgentOutcome;
+  /** The agent's own code, e.g. RECIPIENT_LIMIT, BUTTON_NOT_FOUND. */
+  code?: string | null;
+  message?: string | null;
+  balanceAfter?: number | null;
+  screenshot?: File | null;
+}
+
+export type ReportResult =
+  | {
+      ok: true;
+      orderId: string;
+      status: DeliveryRow["status"];
+      /** Something an admin should look at (for the Discord ping). */
+      problem: boolean;
+      /** The agent was paused by this report. */
+      agentPaused: boolean;
+      /** The order was completed by this report. */
+      completed: boolean;
+    }
+  | { ok: false; error: "notFound" | "invalidReport" | "badScreenshot" | "conflict" };
+
+/** The agent's result for a job: decide the job's status, complete the order only on proof. */
+export async function reportResult(agent: DeliveryAgentRow, jobId: string, report: AgentReport): Promise<ReportResult> {
+  const db = getDb();
+  const [job] = await db.select().from(deliveries).where(eq(deliveries.id, jobId)).limit(1);
+  if (!job || job.agentId !== agent.id) return { ok: false, error: "notFound" };
+  // Already decided (e.g. the agent sent its report twice after a network error): same answer again.
+  if (job.status !== "claimed" && job.status !== "sending") {
+    return { ok: true, orderId: job.orderId, status: job.status, problem: false, agentPaused: false, completed: false };
+  }
+
+  const verdict = judgeReport({
+    from: job.status,
+    outcome: report.outcome,
+    dryRun: job.dryRun,
+    attempts: job.attempts,
+    amount: job.amount,
+    balanceBefore: job.balanceBefore,
+    balanceAfter: report.balanceAfter ?? null,
+    hasScreenshot: Boolean(report.screenshot && report.screenshot.size > 0),
+  });
+  if (!verdict) return { ok: false, error: "invalidReport" };
+
+  // A clean send's screenshot is the buyer's "bukti pengiriman"; anything else stays admin-only.
+  let proofFile: string | null = null;
+  let shotFile: string | null = null;
+  if (report.screenshot && report.screenshot.size > 0) {
+    const saved =
+      verdict.status === "sent" ? await saveDeliveryProof(report.screenshot) : await saveAgentShot(report.screenshot);
+    if (!saved.ok) return { ok: false, error: "badScreenshot" };
+    if (verdict.status === "sent") proofFile = saved.file;
+    else shotFile = saved.file;
+  }
+
+  const now = new Date();
+  const requeued = verdict.status === "queued";
+  const [updated] = await db
+    .update(deliveries)
+    .set({
+      status: verdict.status,
+      finishedAt: requeued ? null : now,
+      balanceAfter: report.balanceAfter ?? null,
+      // Our verdict's code; the agent's own code (e.g. RECIPIENT_LIMIT) goes in front of its message.
+      errorCode: verdict.code ?? null,
+      errorMessage: clip(
+        [report.code && `[${report.code.slice(0, 60)}]`, report.message].filter(Boolean).join(" "),
+        500,
+      ),
+      ...(shotFile ? { screenshot: shotFile } : {}),
+      // Back in the queue: free for any agent.
+      ...(requeued ? { agentId: null, claimedAt: null, leaseUntil: null } : {}),
+    })
+    .where(and(eq(deliveries.id, jobId), eq(deliveries.status, job.status)))
+    .returning({ id: deliveries.id });
+  if (!updated) {
+    if (proofFile) await deleteDeliveryProof(proofFile);
+    if (shotFile) await deleteAgentShot(shotFile);
+    return { ok: false, error: "conflict" };
+  }
+
+  // The agent's record: failures in a row pause it, so one broken phone can't fail the whole queue.
+  const streak = verdict.countsAsFailure ? agent.failStreak + 1 : verdict.status === "sent" ? 0 : agent.failStreak;
+  const pause = verdict.countsAsFailure && streak >= PAUSE_AFTER_FAILURES && !agent.pausedAt;
+  await db
+    .update(deliveryAgents)
+    .set({
+      failStreak: streak,
+      ...(typeof report.balanceAfter === "number" ? { balance: report.balanceAfter } : {}),
+      ...(pause ? { pausedAt: now, pauseReason: `${streak} pengiriman gagal berturut-turut` } : {}),
+    })
+    .where(eq(deliveryAgents.id, agent.id));
+
+  let completed = false;
+  if (verdict.status === "sent") completed = await completeDeliveredOrder(job.orderId, proofFile);
+  return {
+    ok: true,
+    orderId: job.orderId,
+    status: verdict.status,
+    problem: verdict.status === "failed" || verdict.status === "needs_check",
+    agentPaused: pause,
+    completed,
+  };
+}
+
+const clip = (value: string | null | undefined, max: number) => (value ? value.slice(0, max) : null);
+
+/** The proven send: screenshot to "bukti pengiriman", order completed (stock, stats as usual). */
+async function completeDeliveredOrder(orderId: string, proofFile: string | null): Promise<boolean> {
+  const db = getDb();
+  if (proofFile) {
+    await db
+      .update(orders)
+      .set({
+        deliveryProofs: sql`array_append(${orders.deliveryProofs}, ${proofFile})`,
+        deliveryProofAt: new Date(),
+      })
+      .where(and(eq(orders.id, orderId), sql`cardinality(${orders.deliveryProofs}) < ${orderConfig.deliveryProofMax}`));
+  }
+  try {
+    await transitionOrder(orderId, "completed", {
+      actor: "system",
+      note: "Robux kamu sudah terkirim otomatis. Makasih udah belanja di MOSHERBLOX!",
+      buyerNote: true,
+      expectedFrom: "processing",
+    });
+    return true;
+  } catch (error) {
+    // An admin completed (or failed) it meanwhile: the delivery stays recorded as sent.
+    if (error instanceof OrderTransitionError) return false;
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Worker: leases, stuck sends, backlog
+// ---------------------------------------------------------------------------------------------
+
+export interface WatchResult {
+  requeued: number;
+  /** Jobs that go to an admin now (gave up too often, or stuck while sending). */
+  problems: string[];
+  waiting: number;
+  oldestWaitingMinutes: number;
+  agentsOnline: number;
+}
+
+/** Every minute (worker). Never re-sends anything that reached `sending`. */
+export async function watchDeliveries(): Promise<WatchResult> {
+  const db = getDb();
+  const now = new Date();
+
+  // Held too long before Send (agent crashed or lost its connection): free it again.
+  const expired = and(eq(deliveries.status, "claimed"), lt(deliveries.leaseUntil, now));
+  const requeued = await db
+    .update(deliveries)
+    .set({ status: "queued", agentId: null, claimedAt: null, leaseUntil: null })
+    .where(and(expired, lt(deliveries.attempts, MAX_ATTEMPTS)))
+    .returning({ id: deliveries.id });
+  const gaveUp = await db
+    .update(deliveries)
+    .set({ status: "failed", finishedAt: now, errorCode: "TOO_MANY_ATTEMPTS" })
+    .where(and(expired, gte(deliveries.attempts, MAX_ATTEMPTS)))
+    .returning({ id: deliveries.id });
+
+  // Said "sending" but never reported back: only a person can tell whether the Robux left.
+  const stuck = await db
+    .update(deliveries)
+    .set({ status: "needs_check", finishedAt: now, errorCode: "STUCK_SENDING" })
+    .where(
+      and(
+        eq(deliveries.status, "sending"),
+        lt(deliveries.sendingAt, new Date(now.getTime() - SENDING_TIMEOUT_MINUTES * 60_000)),
+      ),
+    )
+    .returning({ id: deliveries.id });
+
+  const [[backlog], [online]] = await Promise.all([
+    db
+      .select({ waiting: count(), oldest: min(deliveries.queuedAt) })
+      .from(deliveries)
+      .where(eq(deliveries.status, "queued")),
+    db
+      .select({ n: count() })
+      .from(deliveryAgents)
+      .where(
+        and(
+          eq(deliveryAgents.enabled, true),
+          isNull(deliveryAgents.pausedAt),
+          gte(deliveryAgents.lastSeenAt, new Date(now.getTime() - AGENT_ONLINE_SECONDS * 1000)),
+        ),
+      ),
+  ]);
+  const oldest = backlog?.oldest ? new Date(backlog.oldest) : null;
+  return {
+    requeued: requeued.length,
+    problems: [...gaveUp, ...stuck].map((row) => row.id),
+    waiting: backlog?.waiting ?? 0,
+    oldestWaitingMinutes: oldest ? Math.floor((now.getTime() - oldest.getTime()) / 60_000) : 0,
+    agentsOnline: online?.n ?? 0,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Read models (Discord messages; the admin panel comes in phase 2)
+// ---------------------------------------------------------------------------------------------
+
+/** A delivery with its agent, for the team's Discord ping. */
+export async function getDeliveryForNotice(deliveryId: string) {
+  const [row] = await getDb()
+    .select({
+      id: deliveries.id,
+      orderId: deliveries.orderId,
+      status: deliveries.status,
+      account: deliveries.account,
+      robloxUserId: deliveries.robloxUserId,
+      amount: deliveries.amount,
+      errorCode: deliveries.errorCode,
+      errorMessage: deliveries.errorMessage,
+      agentName: deliveryAgents.name,
+    })
+    .from(deliveries)
+    .leftJoin(deliveryAgents, eq(deliveryAgents.id, deliveries.agentId))
+    .where(eq(deliveries.id, deliveryId))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function getAgentForNotice(agentId: string) {
+  const [row] = await getDb()
+    .select({
+      id: deliveryAgents.id,
+      name: deliveryAgents.name,
+      pauseReason: deliveryAgents.pauseReason,
+      pausedAt: deliveryAgents.pausedAt,
+      balance: deliveryAgents.balance,
+      senderUsername: deliveryAgents.senderUsername,
+    })
+    .from(deliveryAgents)
+    .where(eq(deliveryAgents.id, agentId))
+    .limit(1);
+  return row ?? null;
+}
+
+/** For the admin order list's change check: deliveries move without order status changes. */
+export async function getDeliveriesVersion(): Promise<string> {
+  const [row] = await getDb()
+    .select({ last: sql<string | null>`max(${deliveries.updatedAt})::text`, total: count() })
+    .from(deliveries);
+  return `${row?.last ?? 0}-${row?.total ?? 0}`;
+}

@@ -80,7 +80,7 @@ export const QRIS_FILE = RANDOM_FILE;
 
 /** Saves an image under a random, never-reused name in `folder`. Returns the file name. */
 async function saveRandomImage(
-  folder: "qris" | "banners" | "delivery" | "payment-logos" | "gamepass-images",
+  folder: "qris" | "banners" | "delivery" | "payment-logos" | "gamepass-images" | "agent-shots",
   file: File,
 ): Promise<{ ok: true; file: string } | { ok: false; error: ProofError }> {
   if (file.size === 0 || file.size > orderConfig.proofMaxBytes) return { ok: false, error: "tooBig" };
@@ -135,6 +135,20 @@ export async function readDeliveryProof(file: string) {
 
 export async function deleteDeliveryProof(file: string) {
   if (RANDOM_FILE.test(file)) await deleteProof(`delivery/${file}`);
+}
+
+/**
+ * Screenshot a delivery agent sent with a result that was not a clean send (refused, unclear, dry run).
+ * Admin only: never shown to buyers. Returns the file name inside agent-shots/.
+ */
+export const saveAgentShot = (file: File) => saveRandomImage("agent-shots", file);
+
+export async function readAgentShot(file: string) {
+  return RANDOM_FILE.test(file) ? readProof(`agent-shots/${file}`) : null;
+}
+
+export async function deleteAgentShot(file: string) {
+  if (RANDOM_FILE.test(file)) await deleteProof(`agent-shots/${file}`);
 }
 
 /** Where the browser loads a delivery proof from. */

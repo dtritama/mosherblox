@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, gte, ilike, inArray, lt, max, or, type SQL } from "drizzle-orm";
 import type { PayTo } from "@/lib/payment-methods";
 import { getPaymentMethod } from "@/data/payments";
+import { getDeliveriesVersion } from "@/server/delivery/service";
 import { deliveryProofUrl } from "@/server/payments/proof-storage";
 import { getDb, schema } from "@/server/db";
 import type { OrderStatus, PaymentStatus } from "@/lib/orders/types";
@@ -168,7 +169,8 @@ export async function getOrdersVersion(): Promise<string> {
   const [row] = await getDb()
     .select({ last: max(orderEvents.id), total: count() })
     .from(orderEvents);
-  return `${row?.last ?? 0}-${row?.total ?? 0}`;
+  // Delivery jobs move without an order status change (queued, claimed, failed…).
+  return `${row?.last ?? 0}-${row?.total ?? 0}-${await getDeliveriesVersion()}`;
 }
 
 /** Counts for the filter tabs. */

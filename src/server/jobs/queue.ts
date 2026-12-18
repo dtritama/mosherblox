@@ -10,6 +10,8 @@ import { PgBoss } from "pg-boss";
 export const QUEUES = {
   /** Every minute: expire unpaid orders past their payment window. */
   expireOrders: "orders.expire",
+  /** Every minute: free stale delivery jobs, flag stuck sends, watch the backlog. */
+  watchDeliveries: "delivery.watch",
   /** A Discord message to the store team, or a vouch in the buyers' channel. Data: NotifyJob. */
   notify: "notify.discord",
 } as const;
@@ -17,10 +19,17 @@ export const QUEUES = {
 export type NotifyJob =
   | { kind: "paymentClaimed" | "newOrder" | "orderCompleted"; orderId: string }
   /** An admin approved a review: post it to the review channel (DISCORD_REVIEWS_WEBHOOK_URL). */
-  | { kind: "reviewApproved"; reviewId: string };
+  | { kind: "reviewApproved"; reviewId: string }
+  /** Automatic delivery went wrong or is unclear: an admin must look ("Cek manual"). */
+  | { kind: "deliveryProblem"; deliveryId: string }
+  /** A delivery agent paused itself after failures in a row. */
+  | { kind: "agentPaused"; agentId: string }
+  /** Jobs are waiting too long, or no agent is online (sent by the worker, throttled there). */
+  | { kind: "deliveryBacklog"; waiting: number; oldestMinutes: number; agentsOnline: number };
 
 export const QUEUE_OPTIONS = {
   [QUEUES.expireOrders]: { retryLimit: 0, expireInSeconds: 120 },
+  [QUEUES.watchDeliveries]: { retryLimit: 0, expireInSeconds: 120 },
   // Discord can be down or rate-limit us: retry with backoff for about an hour.
   [QUEUES.notify]: { retryLimit: 8, retryDelay: 15, retryBackoff: true, expireInSeconds: 60 },
 } as const;

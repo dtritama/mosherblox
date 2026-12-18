@@ -63,6 +63,8 @@ export const RATE_LIMITS = {
   claimPayment: { limit: 10, windowMs: 10 * 60_000 },
   /** Admin login attempts from one connection. */
   adminLogin: { limit: 10, windowMs: 15 * 60_000 },
+  /** Delivery agent calls with a wrong or disabled token. */
+  agentAuthMiss: { limit: 20, windowMs: 10 * 60_000 },
 } as const;
 
 export async function rateLimit(name: keyof typeof RATE_LIMITS): Promise<boolean> {

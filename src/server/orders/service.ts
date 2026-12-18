@@ -319,6 +319,13 @@ export async function transitionOrder(
           and(eq(schema.settings.key, SETTING_KEYS.robuxStock), sql`jsonb_typeof(${schema.settings.value}) = 'number'`),
         );
     }
+    // An admin handling the order by hand stops the delivery bot for it (jobs not yet at Send).
+    if (by.actor === "admin" && (to === "processing" || to === "completed" || to === "failed")) {
+      await tx
+        .update(schema.deliveries)
+        .set({ status: "cancelled", finishedAt: now, errorCode: "HANDLED_BY_ADMIN", updatedBy: by.adminId ?? null })
+        .where(and(eq(schema.deliveries.orderId, orderId), inArray(schema.deliveries.status, ["queued", "claimed"])));
+    }
     await tx.insert(orderEvents).values({
       orderId,
       fromStatus: current.status,

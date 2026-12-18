@@ -16,6 +16,7 @@ import { OrderTransitionError, transitionGroupSiblings, transitionOrder } from "
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { deleteDeliveryProof, saveDeliveryProof } from "@/server/payments/proof-storage";
+import { queueDeliveries } from "@/server/delivery/service";
 
 /** Admin server actions. Each one checks the session itself — never trust that the UI hid a button. */
 
@@ -77,11 +78,24 @@ export async function setOrderStatusAction(_prev: StatusState, formData: FormDat
       expectedFrom: from,
     });
     // A group is one payment: confirming or rejecting it moves the group's other unpaid orders too.
-    if (from === "pending" && (to === "paid" || to === "failed")) {
-      await transitionGroupSiblings(orderId, to, {
-        adminId: admin.id,
-        note: to === "failed" ? note : undefined,
-        buyerNote: to === "failed",
+    const siblings =
+      from === "pending" && (to === "paid" || to === "failed")
+        ? await transitionGroupSiblings(orderId, to, {
+            adminId: admin.id,
+            note: to === "failed" ? note : undefined,
+            buyerNote: to === "failed",
+          })
+        : [];
+    // Paid Send Username orders go to the delivery bot (if auto-send is on), lead first. After the
+    // response: the admin's click never waits on the queue, and a queue problem never fails it.
+    if (to === "paid") {
+      after(async () => {
+        try {
+          const results = await queueDeliveries([orderId, ...siblings], { adminId: admin.id });
+          for (const result of results) if (result.queued) console.log(`[delivery] queued ${result.orderId}`);
+        } catch (error) {
+          console.error("[delivery] queueing failed", orderId, error);
+        }
       });
     }
     // A completed order changes the Robux stock, the success counter and the leaderboard.

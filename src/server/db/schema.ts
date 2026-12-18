@@ -328,6 +328,96 @@ export const reviews = pgTable(
   ],
 );
 
+// ---------------------------------------------------------------------------------------------
+// Automatic Robux delivery (Send Username): a delivery agent on an Android phone (Redfinger /
+// emulator) asks for jobs over /api/agent/*, sends the Robux in the Roblox app and reports back.
+// Statuses and allowed moves: src/lib/delivery/status.ts. Plan: docs/auto-delivery.md.
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * queued      waiting for an agent
+ * claimed     an agent has it (lease_until); Send not tapped yet, so it may go back to queued
+ * sending     the agent said it is about to tap Send: never sent again automatically
+ * sent        Roblox showed success (and the balance matched): the order is completed
+ * failed      Roblox refused, or the agent gave up before Send; an admin decides
+ * needs_check unclear result, dry run, or stuck while sending: an admin must look
+ * cancelled   an admin handled the order another way, or it was cancelled
+ */
+export const deliveryStatus = pgEnum("delivery_status", [
+  "queued",
+  "claimed",
+  "sending",
+  "sent",
+  "failed",
+  "needs_check",
+  "cancelled",
+]);
+
+/** One phone (with its own Roblox sender account) that sends Robux. */
+export const deliveryAgents = pgTable("delivery_agents", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  /** SHA-256 (hex) of the agent's access token; the token itself is shown once and never stored. */
+  tokenHash: text("token_hash").notNull().unique(),
+  enabled: boolean("enabled").notNull().default(true),
+  /** Paused by the server (too many failures in a row) or an admin; it gets no jobs until resumed. */
+  pausedAt: timestamp("paused_at", { withTimezone: true }),
+  pauseReason: text("pause_reason"),
+  /** Failed jobs in a row; reset by a successful send. */
+  failStreak: integer("fail_streak").notNull().default(0),
+  lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
+  /** Robux on the sender account, as the agent last reported it. */
+  balance: integer("balance"),
+  senderUsername: text("sender_username"),
+  appVersion: text("app_version"),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const deliveries = pgTable(
+  "deliveries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** One delivery per order (a group has one per member). */
+    orderId: text("order_id")
+      .notNull()
+      .unique()
+      .references(() => orders.id, { onDelete: "cascade" }),
+    status: deliveryStatus("status").notNull().default("queued"),
+    /** Copied from the order when queued: who gets how much. */
+    robloxUserId: bigint("roblox_user_id", { mode: "number" }).notNull(),
+    account: text("account").notNull(),
+    amount: integer("amount").notNull(),
+    /** Dry run: the agent stops before the final Send and only sends a screenshot. */
+    dryRun: boolean("dry_run").notNull().default(false),
+    agentId: uuid("agent_id").references(() => deliveryAgents.id, { onDelete: "set null" }),
+    /** Times an agent took this job. */
+    attempts: integer("attempts").notNull().default(0),
+    /** Queue order: first paid, first sent. */
+    queuedAt: timestamp("queued_at", { withTimezone: true }).notNull().defaultNow(),
+    claimedAt: timestamp("claimed_at", { withTimezone: true }),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
+    sendingAt: timestamp("sending_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    balanceBefore: integer("balance_before"),
+    balanceAfter: integer("balance_after"),
+    /** Machine code (e.g. RECIPIENT_LIMIT, BALANCE_MISMATCH) + text for the admin. */
+    errorCode: text("error_code"),
+    errorMessage: text("error_message"),
+    /** Agent's screenshot of a result that was not a clean send (UPLOAD_DIR/agent-shots, admin only). */
+    screenshot: text("screenshot"),
+    /** Admin who queued, retried or cancelled it by hand. */
+    updatedBy: uuid("updated_by").references(() => admins.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    index("deliveries_status_queued_idx").on(t.status, t.queuedAt),
+    index("deliveries_agent_idx").on(t.agentId),
+    check("deliveries_amount_check", sql`${t.amount} > 0`),
+  ],
+);
+
 export type AdminRow = typeof admins.$inferSelect;
 export type AdminSessionRow = typeof adminSessions.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
@@ -339,3 +429,5 @@ export type NewPaymentRow = typeof payments.$inferInsert;
 export type PaymentMethodRow = typeof paymentMethods.$inferSelect;
 export type SettingRow = typeof settings.$inferSelect;
 export type ReviewRow = typeof reviews.$inferSelect;
+export type DeliveryRow = typeof deliveries.$inferSelect;
+export type DeliveryAgentRow = typeof deliveryAgents.$inferSelect;

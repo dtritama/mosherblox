@@ -53,6 +53,7 @@ all-time leaderboard per category (masked names). Later: weekly/monthly leaderbo
 
 - Payment gateway (Duitku or Midtrans) as a second `PaymentProvider`, signed + idempotent webhooks.
 - Optional customer login (Better Auth: Google + OTP) with order history.
-- Auto delivery for Robux via Send Username (`FulfillmentProvider`, manual fallback, ToS check).
+- Auto delivery for Robux via Send Username (`FulfillmentProvider`, manual fallback, ToS check) — in progress,
+  see `docs/auto-delivery.md` (phase 1 backend done 2026-12-18).
 - Monthly Send Username limit enforced per Roblox account.
 - Figma: finish the Screens page.

@@ -5,6 +5,7 @@
  *
  * Jobs (pg-boss, stored in Postgres):
  * - orders.expire   every minute: expire unpaid orders past their payment window
+ * - delivery.watch  every minute: free stale delivery jobs, flag stuck sends, warn about a backlog
  * - notify.discord  team pings (buyer pressed "Saya sudah bayar", optional new orders) and the
  *                   public vouch for each completed order, and each newly approved review
  *
@@ -18,8 +19,18 @@ nextEnv.loadEnvConfig(process.cwd(), process.env.NODE_ENV !== "production");
 const { PgBoss } = await import("pg-boss");
 const { QUEUES, QUEUE_OPTIONS } = await import("@/server/jobs/queue");
 const { expireOverdueOrders, getCompletedNumber, getOrderSummary } = await import("@/server/orders/service");
-const { discordWebhookUrl, newOrderMessage, paymentClaimedMessage, postToDiscord, reviewMessage, vouchMessage } =
-  await import("@/server/notify/discord");
+const {
+  agentPausedMessage,
+  deliveryBacklogMessage,
+  deliveryProblemMessage,
+  discordWebhookUrl,
+  newOrderMessage,
+  paymentClaimedMessage,
+  postToDiscord,
+  reviewMessage,
+  vouchMessage,
+} = await import("@/server/notify/discord");
+const { getAgentForNotice, getDeliveryForNotice, watchDeliveries } = await import("@/server/delivery/service");
 const { getApprovedReviewForDiscord } = await import("@/server/reviews");
 const { fetchAvatarUrls } = await import("@/server/roblox/users");
 const { purgeFinishedLogins } = await import("@/server/orders/login-vault");
@@ -48,6 +59,35 @@ await boss.work(QUEUES.expireOrders, async () => {
   if (purged > 0) log(`deleted ${purged} leftover Roblox Plus login(s)`);
 });
 
+// --- delivery.watch ------------------------------------------------------------------------
+/** Backlog warnings at most this often (one team ping per stretch, not one a minute). */
+const BACKLOG_PING_MS = 30 * 60_000;
+/** Warn when the oldest waiting job is older than this, or when jobs wait and no agent is online. */
+const BACKLOG_MINUTES = 10;
+let lastBacklogPing = 0;
+await boss.schedule(QUEUES.watchDeliveries, "* * * * *", null, { tz: "Asia/Jakarta" });
+await boss.work(QUEUES.watchDeliveries, async () => {
+  const watch = await watchDeliveries();
+  if (watch.requeued > 0) log(`delivery: ${watch.requeued} job(s) back in the queue (lease over)`);
+  for (const deliveryId of watch.problems) {
+    log(`delivery: ${deliveryId} needs an admin`);
+    await boss.send(QUEUES.notify, { kind: "deliveryProblem", deliveryId } satisfies NotifyJob);
+  }
+  const slow = watch.waiting > 0 && (watch.agentsOnline === 0 || watch.oldestWaitingMinutes >= BACKLOG_MINUTES);
+  if (slow && Date.now() - lastBacklogPing > BACKLOG_PING_MS) {
+    lastBacklogPing = Date.now();
+    log(
+      `delivery: ${watch.waiting} waiting, oldest ${watch.oldestWaitingMinutes} min, ${watch.agentsOnline} agent(s) online`,
+    );
+    await boss.send(QUEUES.notify, {
+      kind: "deliveryBacklog",
+      waiting: watch.waiting,
+      oldestMinutes: watch.oldestWaitingMinutes,
+      agentsOnline: watch.agentsOnline,
+    } satisfies NotifyJob);
+  }
+});
+
 // --- notify.discord --------------------------------------------------------------------------
 const webhook = discordWebhookUrl();
 const vouchWebhook = discordWebhookUrl("DISCORD_VOUCH_WEBHOOK_URL");
@@ -66,6 +106,26 @@ await boss.work<NotifyJob>(QUEUES.notify, async ([job]) => {
     if (!review) return; // rejected again or deleted meanwhile
     await postToDiscord(reviewsWebhook, reviewMessage(review, await avatarFor(review.robloxUserId)));
     return log(`posted review ${job.data.reviewId} to Discord`);
+  }
+  // Automatic delivery: team channel only.
+  if (job.data.kind === "deliveryProblem") {
+    if (!webhook) return;
+    const delivery = await getDeliveryForNotice(job.data.deliveryId);
+    if (!delivery) return;
+    await postToDiscord(webhook, deliveryProblemMessage(delivery, await avatarFor(delivery.robloxUserId)));
+    return log(`notified Discord: delivery problem ${delivery.orderId}`);
+  }
+  if (job.data.kind === "agentPaused") {
+    if (!webhook) return;
+    const agent = await getAgentForNotice(job.data.agentId);
+    if (!agent?.pausedAt) return; // resumed meanwhile
+    await postToDiscord(webhook, agentPausedMessage(agent));
+    return log(`notified Discord: agent ${agent.name} paused`);
+  }
+  if (job.data.kind === "deliveryBacklog") {
+    if (!webhook) return;
+    await postToDiscord(webhook, deliveryBacklogMessage(job.data));
+    return log("notified Discord: delivery backlog");
   }
   const target = job.data.kind === "orderCompleted" ? vouchWebhook : webhook;
   if (!target) return;
