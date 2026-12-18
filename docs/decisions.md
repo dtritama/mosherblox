@@ -102,9 +102,6 @@ What was decided, by whom, and why — so nobody re-litigates it. Newest first i
   **Duitku or Midtrans** (QRIS 0.7% above the free band; Xendit adds a Rp 4.000 fee). Since
   1 Oct 2026 Bank Indonesia set QRIS MDR **0% for transactions ≤ Rp 100.000** for all merchants
   (≤ Rp 500.000 for usaha mikro). Check each gateway's policy on selling game currency first.
-- **Delivery:** manual now (admin marks completed, gets a Discord/WhatsApp ping on paid orders).
-  Later: auto delivery via Send Username as a `FulfillmentProvider` job with manual fallback —
-  check Roblox ToS; unofficial endpoints can get the sending account banned.
 - **Auth (optional login):** Better Auth — Google + WhatsApp/email OTP; guest checkout stays default;
   orders linked by WhatsApp number.
 - **Security rules:** server recomputes prices; order status state machine + audit log; webhooks
