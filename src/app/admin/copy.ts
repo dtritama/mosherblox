@@ -655,7 +655,7 @@ export const adminCopy = {
     },
     senders: {
       title: "Akun pengirim",
-      hint: "Akun Roblox yang mengirim Robux. Bot memilih akun yang saldo dan sisa limitnya cukup untuk tiap pesanan, dan pindah ke akun lain kalau Roblox menolak karena limit. Kalau satu akun tidak cukup, sisa saldonya dikirim dulu lalu akun lain mengirim sisanya.",
+      hint: "Akun Roblox yang mengirim Robux. Bot menghabiskan sisa saldo satu akun dulu, lalu akun lain mengirim sisanya (minimal 10 Robux per kiriman). Akun yang kena limit dilewati.",
       add: "Tambah akun",
       empty: "Belum ada akun pengirim. Tanpa akun di sini, bot memakai akun yang sedang login di HP.",
       balance: "Saldo",
@@ -671,6 +671,7 @@ export const adminCopy = {
         disabled: "Nonaktif",
         limited: "Kena limit sampai {time}",
         cookie: "Cookie tidak berlaku",
+        signedOut: "Perlu login di HP",
         noPhone: "Belum dipasang ke HP",
       },
       cookie: {

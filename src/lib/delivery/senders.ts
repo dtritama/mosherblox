@@ -6,8 +6,8 @@
  * The month is a rolling 30 days, never less strict than Roblox's. An account is skipped when it has
  * no room left, its cookie stopped working, or Roblox refused it with a limit (`limitedUntil`).
  *
- * An account that can't pay a whole order sends what it has left and the next account sends the
- * rest (`planPart`), but only when the accounts together can pay all of it.
+ * Leftovers first: an account that can't pay a whole order sends what it has left and the next account
+ * sends the rest (`planPart`), but only when together they can pay all of it.
  */
 
 export const SENDER_DEFAULT_LIMITS = { daily: 5000, monthly: 10_000 } as const;
@@ -45,16 +45,19 @@ export interface SenderState {
   sentMonth: number;
   limitedUntil: Date | null;
   cookieStatus: string | null;
+  /** The phone can't switch to it: Roblox shows it as signed out, or the switch failed. */
+  signedOut: boolean;
 }
 
 /** Why an account can't send right now (null = it can). */
-export type SenderBlock = "disabled" | "limited" | "cookie" | null;
+export type SenderBlock = "disabled" | "limited" | "cookie" | "signedOut" | null;
 
 export function senderBlock(sender: SenderState, now: Date): SenderBlock {
   if (!sender.enabled) return "disabled";
   if (sender.limitedUntil && sender.limitedUntil > now) return "limited";
   // A cookie Roblox logged out may mean the account itself was logged out on the phone too.
   if (sender.cookieStatus === "invalid") return "cookie";
+  if (sender.signedOut) return "signedOut";
   return null;
 }
 
@@ -80,11 +83,14 @@ export function sureCapacity(sender: SenderState, now: Date): number {
 }
 
 /**
- * Who sends how much of the `left` Robux of a job (null = nobody here can now).
+ * Who sends how much of the `left` Robux of a job (null = nobody here can now). Leftovers first
+ * (owner's choice): the account that can send the least goes first, whichever one the phone is on now
+ * (that only decides a tie). It sends everything when it can, otherwise (`maySplit`) all it has left,
+ * so accounts are emptied one after the other and the phone rarely has to switch.
  *
- * The account the phone is on goes first: the whole rest when it can, otherwise (`maySplit`) all it
- * has left, so accounts are used up one after the other. Then an account that can pay it whole,
- * then the one with the most room. A split never sends or leaves less than MIN_PART.
+ * 100 Robux with 50 / 0 / 100 on the accounts → 50 + 50. Without `maySplit` (together they
+ * can't pay it) only an account that can pay all of it. A split never sends or leaves less than
+ * MIN_PART. Known balances go first; an unknown balance (no cookie) is only tried after them.
  */
 export function planPart(
   senders: readonly SenderState[],
@@ -93,21 +99,25 @@ export function planPart(
   currentUsername: string | null,
   maySplit: boolean,
 ): { sender: SenderState; amount: number } | null {
+  const current = currentUsername?.toLowerCase();
+  const isCurrent = (sender: SenderState) => sender.username.toLowerCase() === current;
   const part = (sender: SenderState) => {
     const capacity = senderCapacity(sender, now);
     if (capacity >= left) return left;
-    if (!maySplit) return 0;
-    const amount = Math.min(capacity, left - MIN_PART);
+    const amount = maySplit ? Math.min(capacity, left - MIN_PART) : 0;
     return amount >= MIN_PART ? amount : 0;
   };
-  const current = currentUsername?.toLowerCase();
-  const loggedIn = current ? senders.find((sender) => sender.username.toLowerCase() === current) : undefined;
-  if (loggedIn && part(loggedIn) > 0) return { sender: loggedIn, amount: part(loggedIn) };
-  let best: SenderState | null = null;
-  for (const sender of senders) {
-    if (part(sender) > 0 && (!best || senderCapacity(sender, now) > senderCapacity(best, now))) best = sender;
-  }
-  return best ? { sender: best, amount: part(best) } : null;
+  const pick = (group: readonly SenderState[]) => {
+    const usable = group
+      .filter((sender) => part(sender) > 0)
+      .sort((a, b) => {
+        const [x, y] = [senderCapacity(a, now), senderCapacity(b, now)];
+        return x === y ? Number(isCurrent(b)) - Number(isCurrent(a)) : x < y ? -1 : 1;
+      });
+    const sender = usable[0];
+    return sender ? { sender, amount: part(sender) } : null;
+  };
+  return pick(senders.filter((sender) => sender.balance !== null)) ?? pick(senders);
 }
 
 /** Agent codes for a refusal caused by the sender account (nothing was sent: another account may try). */

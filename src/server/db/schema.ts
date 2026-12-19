@@ -403,6 +403,8 @@ export const senderAccounts = pgTable("sender_accounts", {
   /** Roblox refused because of a limit: skipped until then (an admin can clear it). */
   limitedUntil: timestamp("limited_until", { withTimezone: true }),
   limitReason: text("limit_reason"),
+  /** The phone reported it can't switch to this account (signed out in the Roblox app). Null = fine. */
+  signedOutAt: timestamp("signed_out_at", { withTimezone: true }),
   updatedBy: uuid("updated_by").references(() => admins.id, { onDelete: "set null" }),
   createdAt: createdAt(),
   updatedAt: updatedAt(),

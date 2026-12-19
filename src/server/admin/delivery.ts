@@ -47,7 +47,7 @@ export interface AdminSender {
   limitReason: string | null;
   /** Biggest job it can take now (null = no known cap). */
   capacity: number | null;
-  block: "disabled" | "limited" | "cookie" | "noPhone" | null;
+  block: "disabled" | "limited" | "cookie" | "signedOut" | "noPhone" | null;
 }
 
 export interface AdminDeliveryJob {

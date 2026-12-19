@@ -37,7 +37,7 @@ import {
 const { deliveries, deliveryAgents, deliveryParts, orders, senderAccounts } = schema;
 
 /** How long an agent may hold a job before tapping Send; after that it goes back to the queue. */
-export const LEASE_SECONDS = 120;
+export const LEASE_SECONDS = 300;
 /** A job still `sending` after this long goes to an admin ("Cek manual"). Never sent again by itself. */
 export const SENDING_TIMEOUT_MINUTES = 5;
 /** An agent counts as online when it checked in within this time. */
@@ -224,8 +224,11 @@ export async function claimJob(
   if (usesSenders && funds !== null && funds >= MIN_PART) {
     const onlineSince = new Date(now.getTime() - AGENT_ONLINE_SECONDS * 1000);
     room =
-      senders.reduce((total, sender) => total + sureCapacity(sender, now), 0) +
-      (await otherPhonesRoom(agent.id, onlineSince, now));
+      // Less than the smallest part can't be sent, so it doesn't help.
+      senders
+        .map((sender) => sureCapacity(sender, now))
+        .filter((robux) => robux >= MIN_PART)
+        .reduce((total, robux) => total + robux, 0) + (await otherPhonesRoom(agent.id, onlineSince, now));
   }
   const splitFits =
     funds !== null && usesSenders && funds >= MIN_PART
@@ -293,7 +296,8 @@ export async function claimJob(
 }
 
 export type SendingResult =
-  { ok: true } | { ok: false; error: "notFound" | "notClaimed" | "dryRun" | "cancelled" | "wrongSender" };
+  | { ok: true }
+  | { ok: false; error: "notFound" | "notClaimed" | "dryRun" | "cancelled" | "wrongSender" | "lowBalance" };
 
 /**
  * The agent is about to tap Send. From here on the job is never sent again automatically. If the
@@ -324,6 +328,10 @@ export async function markSending(
     if (balanceBefore !== null) await noteSenderBalance({ id: job.senderAccountId }, balanceBefore);
     // The phone can't always read the balance: the cookie can. It proves later that nothing was sent.
     else balanceBefore = await liveSenderBalance(job.senderAccountId);
+    // Less on the account than we thought (now corrected): the next claim picks another one.
+    if (balanceBefore !== null && balanceBefore < (job.partAmount ?? job.amount - job.sentAmount)) {
+      return { ok: false, error: "lowBalance" };
+    }
   }
   // Another account was refused or sent a part before: the order is already "processing".
   const resumed = job.sendingAt !== null || job.sentAmount > 0;

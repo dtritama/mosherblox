@@ -139,6 +139,7 @@ export async function withTotals(rows: SenderAccountRow[], now = new Date()): Pr
     sentMonth: totals.get(row.id)?.month ?? 0,
     limitedUntil: row.limitedUntil,
     cookieStatus: row.cookieStatus,
+    signedOut: row.signedOutAt !== null,
   }));
 }
 
@@ -157,6 +158,24 @@ export async function noteSenderBalance(
             eq(senderAccounts.agentId, where.agentId),
             sql`lower(${senderAccounts.username}) = lower(${where.username})`,
           ),
+    );
+}
+
+/**
+ * The phone looked at Roblox's "Switch accounts" list: these of its accounts can't be used, the
+ * others can (again). Skipped until the phone reports otherwise.
+ */
+export async function noteSignedOut(agentId: string, usernames: string[]) {
+  const names = usernames.map((name) => name.toLowerCase());
+  const listed = names.length > 0 ? inArray(sql`lower(${senderAccounts.username})`, names) : sql`false`;
+  await getDb()
+    .update(senderAccounts)
+    .set({ signedOutAt: sql`case when ${listed} then now() else null end` })
+    .where(
+      and(
+        eq(senderAccounts.agentId, agentId),
+        sql`(${listed}) is distinct from (${senderAccounts.signedOutAt} is not null)`,
+      ),
     );
 }
 

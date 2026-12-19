@@ -53,16 +53,30 @@ the proven sender refusal above.
 
 - **Daily reset:** Roblox's day starts at 07:00 WIB; the new day's limit is used from **07:05 WIB**
   (`limitDayStart()` / `nextDailyReset()`). The monthly limit is a rolling 30 days.
-- **Split orders:** an account that can't pay a whole order sends what it has left and the next
+- **Which account (leftovers first):** the account that can send the least goes first, whoever is
+  logged in (100 Robux with 50 / 0 / 100 → 50 + 50); a tie goes to the account in use. Known balances
+  before unknown; leftovers under 10 Robux stay.
+- **Split orders:** when the account in turn can't pay it alone, it sends what it has left and the next
   account sends the rest (200 Robux = 100 + 100). It starts only when the accounts on phones that
   are online now can pay all of it together (known balances only → use cookies and keep the worker
   running); no part or rest is smaller than 10 Robux. One `deliveries` row per order: `sent_amount`
   grows, `part_amount` is what the phone sends now, every proven send is a `delivery_parts` row
   (limits and Robux totals count those). The order completes after the last part. "Tandai terkirim"
   on an unclear part counts only that part; the rest goes back to the queue.
-- **One phone = the account it is logged in on.** The script finds out which one by opening the
-  profiles of its assigned accounts (only your own shows "Edit profile"). It can't switch accounts
-  inside the Roblox app yet (`canSwitch: false`): splitting happens between phones.
+- **Several accounts on one phone:** the script opens Roblox's Switch accounts list once (More →
+  scroll down) and reads who is logged in (the check mark) and who is signed out. Only when the list
+  can't be read does it open the profiles (your own shows "Edit profile"). For a job of another
+  account it taps the @username there and only goes on when that account's own profile shows "Edit
+  profile", or else when the check mark moved to it. An account it
+  doesn't recognise → it waits 2 minutes, no non-stop checking. It only taps "Switch accounts" when it read that text ("Sign out" is
+  right below it). Accounts listed as "Signed out" (or missing, or refusing the switch) are reported
+  in the heartbeat → `sender_accounts.signed_out_at`, skipped, and shown as "Perlu login di HP".
+- **Screens are read by text, not colour** (accounts can have a themed Roblox: green buttons, other
+  font). Roblox opens the number keyboard by itself, which pushes the sheet up; the script only types
+  when it sees that layout (key positions: Redfinger 720x1280, `KEYPAD_COLS` / `KEYPAD_ROWS`), checks the number on screen before Next, and proves the logged-in account again before a job
+  when the last proof is older than a minute (someone may have switched by hand).
+- If the balance read right before Send is lower than the job, the server answers `lowBalance`:
+  nothing is sent and the job is planned again.
 - The phone often can't read its balance; the server then reads it with the account's cookie right
   before Send and after a refusal. Without that proof a refused job goes to "Perlu dicek"/failed.
 
@@ -120,7 +134,7 @@ agent; wrong tokens are rate-limited per IP.
 
 | Call                                      | Body                                                                                                           | Answer                                                                                                                                  |
 | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `/api/agent/heartbeat` (every ~30 s)      | `{ balance?, senderUsername?, appVersion? }`                                                                   | `{ ok, enabled, paused, pauseReason, dryRun, gapSeconds, senders: [{ username, robloxUserId }] }`                                       |
+| `/api/agent/heartbeat` (every ~30 s)      | `{ balance?, senderUsername?, appVersion?, signedOut?: [username] }`                                           | `{ ok, enabled, paused, pauseReason, dryRun, gapSeconds, senders: [{ username, robloxUserId }] }`                                       |
 | `/api/agent/claim` (every ~3 s when idle) | `{ balance?, senderUsername?, canSwitch? }` (`canSwitch: false` = only jobs for this account)                  | `{ job: { id, robloxUserId, username, amount, dryRun, leaseUntil, sender: { id, username } \| null } \| null, reason?, gapSeconds }`    |
 | `/api/agent/jobs/:id/sending`             | `{ balanceBefore?, senderUsername }`                                                                           | `{ ok: true }` → tap Send. `wrongSender` → switch to `job.sender` first. Anything else (or no answer) → **don't tap**, report `aborted` |
 | `/api/agent/jobs/:id/result`              | multipart (`outcome`, `code?`, `message?`, `balanceAfter?`, `screenshot` file) or JSON with `screenshotBase64` | `{ ok, status }`; sending it twice is harmless                                                                                          |
@@ -144,7 +158,7 @@ Claim `reason`: `off`, `paused`, `empty`, `noSender` (every account of this phon
    (2026-12-18).
 3. ✅ Redfinger AutoX.js agent (the Mac emulator step was skipped: Redfinger is the phone):
    `scripts/mosherblox-agent.js` in the automatic-visend repo, one Roblox account per phone
-   (`canSwitch: false`), checks buyer + amount on the confirm screen before Send, "sent" only on the
+   (switching accounts since 1.2), checks buyer + amount on the confirm screen before Send, "sent" only on the
    success screen, results kept on the phone until the server has them. Tested with a fake phone
    (unit tests) and against a local server (dry run, send, sender limit → other phone) (2026-12-18).
 4. On Redfinger: dry run on production (check that the screen text is readable) → admin-triggered

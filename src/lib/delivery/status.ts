@@ -120,7 +120,8 @@ export function judgeReport(input: {
     if (outcome === "aborted") {
       return input.attempts >= MAX_ATTEMPTS
         ? { status: "failed", code: "TOO_MANY_ATTEMPTS", countsAsFailure: true }
-        : { status: "queued", countsAsFailure: true };
+        : // An account the phone can't switch to is skipped from now on; the phone itself is fine.
+          { status: "queued", countsAsFailure: input.code !== "SWITCH_FAILED" };
     }
     return null;
   }
