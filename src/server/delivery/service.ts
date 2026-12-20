@@ -9,6 +9,7 @@ import {
   parseDeliveryConfig,
   type DeliveryConfig,
 } from "@/lib/delivery/config";
+import { MAX_RUNS, type DeliveryRun, type RunTimings } from "@/lib/delivery/timings";
 import { judgeReport, PAUSE_AFTER_FAILURES, MAX_ATTEMPTS, type AgentOutcome } from "@/lib/delivery/status";
 import { isSenderRefusal, largestCapacity, MIN_PART, planPart, sureCapacity } from "@/lib/delivery/senders";
 import { OrderTransitionError, transitionOrder } from "@/server/orders/service";
@@ -370,6 +371,8 @@ export interface AgentReport {
   message?: string | null;
   balanceAfter?: number | null;
   screenshot?: File | null;
+  /** Seconds per step, for the timing log. */
+  timings?: RunTimings;
 }
 
 export type ReportResult =
@@ -448,12 +451,21 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
   const partial = verdict.status === "sent" && sentAmount < job.amount;
   const status = partial ? "queued" : verdict.status;
   const requeued = status === "queued";
+  const run: DeliveryRun = {
+    at: now.toISOString(),
+    sender: agent.senderUsername,
+    amount: partAmount,
+    outcome: report.outcome,
+    total: job.claimedAt ? Math.round((now.getTime() - job.claimedAt.getTime()) / 1000) : 0,
+    steps: report.timings ?? {},
+  };
   const updated = await db.transaction(async (tx) => {
     const [row] = await tx
       .update(deliveries)
       .set({
         status,
         sentAmount,
+        runs: [...job.runs, run].slice(-MAX_RUNS),
         finishedAt: requeued ? null : now,
         balanceAfter,
         // Our verdict's code; the agent's own code (e.g. RECIPIENT_LIMIT) goes in front of its message.

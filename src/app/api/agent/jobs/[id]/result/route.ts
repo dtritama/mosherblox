@@ -2,6 +2,7 @@ import { revalidateTag } from "next/cache";
 import { after } from "next/server";
 import { orderConfig } from "@/data/orders";
 import { AGENT_OUTCOMES, type AgentOutcome } from "@/lib/delivery/status";
+import { parseTimings } from "@/lib/delivery/timings";
 import { json, readJson, robuxNumber, shortText, withAgent } from "@/server/delivery/agent-api";
 import { reportResult, touchAgent, type AgentReport } from "@/server/delivery/service";
 import { notifyTeam } from "@/server/jobs/queue";
@@ -15,7 +16,7 @@ const MAX_BODY = Math.ceil(orderConfig.proofMaxBytes * 1.4) + 4096;
 /**
  * The agent's result for a job. Either multipart form data (fields below + `screenshot` file) or
  * JSON with `screenshotBase64` (AutoX.js). Fields: outcome = sent | refused | unclear | aborted |
- * dryRun, code?, message?, balanceAfter?. Sending the same result twice is harmless.
+ * dryRun, code?, message?, balanceAfter?, timings? (JSON only: seconds per step). Sending the same result twice is harmless.
  */
 export async function POST(request: Request, { params }: RouteContext<"/api/agent/jobs/[id]/result">) {
   return withAgent(request, async (agent) => {
@@ -82,5 +83,6 @@ async function readReport(request: Request): Promise<AgentReport | null> {
     message: shortText(body.message, 500),
     balanceAfter: robuxNumber(body.balanceAfter),
     screenshot,
+    timings: parseTimings(body.timings),
   };
 }

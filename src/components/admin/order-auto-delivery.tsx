@@ -17,6 +17,7 @@ import { formatAdminDate } from "@/components/admin/status-badge";
 import { SubmitError } from "@/components/checkout/submit-error";
 import { Button } from "@/components/ui/button";
 import { formatNumber, interpolate } from "@/i18n/format";
+import { formatSeconds, restSeconds, RUN_STEPS, type DeliveryRun } from "@/lib/delivery/timings";
 import { cn } from "@/lib/utils";
 import type { AdminDeliveryJob, AdminDeliveryPart } from "@/server/admin/delivery";
 import { queueOrderAction } from "@/server/admin/delivery-actions";
@@ -36,7 +37,7 @@ export function OrderAutoDelivery({
   enabled,
 }: {
   orderId: string;
-  job: (AdminDeliveryJob & { parts: AdminDeliveryPart[] }) | null;
+  job: (AdminDeliveryJob & { parts: AdminDeliveryPart[]; runs: DeliveryRun[] }) | null;
   /** The order is "paid" (waiting to be sent): the only status the bot takes. */
   orderPaid: boolean;
   hasRobloxId: boolean;
@@ -112,6 +113,8 @@ export function OrderAutoDelivery({
         </div>
       ) : null}
 
+      {job && job.runs.length > 0 ? <RunLog job={job} /> : null}
+
       {canQueue ? (
         <div>
           <Button
@@ -168,6 +171,55 @@ export function OrderAutoDelivery({
       {choice ? (
         <JobDialog key={`${choice.job.id}-${choice.kind}`} choice={choice} onClose={() => setChoice(null)} />
       ) : null}
+    </div>
+  );
+}
+
+/** How long every try took and where the time went. */
+function RunLog({
+  job,
+}: {
+  job: { status: string; queuedAt: string; finishedAt: string | null; runs: DeliveryRun[] };
+}) {
+  const whole =
+    job.status === "sent" && job.finishedAt
+      ? (new Date(job.finishedAt).getTime() - new Date(job.queuedAt).getTime()) / 1000
+      : null;
+  return (
+    <div className="rounded-xl bg-brand-50 px-3 py-2 text-sm text-ink-700">
+      <p className="font-semibold text-ink-900">{t.timing.title}</p>
+      <ul className="mt-1 grid gap-2">
+        {job.runs.map((run) => {
+          const rest = restSeconds(run);
+          return (
+            <li key={run.at} className="break-words">
+              <span className="font-semibold tabular-nums">{formatSeconds(run.total)}</span>{" "}
+              {[
+                `${formatNumber(run.amount, "id")} Robux`,
+                run.sender ? interpolate(t.jobs.from, { name: run.sender }) : null,
+                run.outcome === "sent" ? null : (t.timing.outcomes[run.outcome] ?? run.outcome),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+              {rest === null ? null : (
+                <span className="mt-0.5 block text-xs text-ink-500 tabular-nums">
+                  {[
+                    ...RUN_STEPS.flatMap((step) =>
+                      run.steps[step] === undefined
+                        ? []
+                        : [`${t.timing.steps[step]} ${formatSeconds(run.steps[step])}`],
+                    ),
+                    `${t.timing.rest} ${formatSeconds(rest)}`,
+                  ].join(" · ")}
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {whole === null ? null : (
+        <p className="mt-2 text-xs text-ink-500">{interpolate(t.timing.whole, { time: formatSeconds(whole) })}</p>
+      )}
     </div>
   );
 }

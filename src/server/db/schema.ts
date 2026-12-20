@@ -20,6 +20,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import type { LocalizedText } from "@/i18n/config";
+import type { DeliveryRun } from "@/lib/delivery/timings";
 import type { PayTo } from "@/lib/payment-methods";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
@@ -448,6 +449,8 @@ export const deliveries = pgTable(
     errorMessage: text("error_message"),
     /** Agent's screenshot of a result that was not a clean send (UPLOAD_DIR/agent-shots, admin only). */
     screenshot: text("screenshot"),
+    /** How long each try took, oldest first (max 20). */
+    runs: jsonb("runs").$type<DeliveryRun[]>().notNull().default([]),
     /** Admin who queued, retried or cancelled it by hand. */
     updatedBy: uuid("updated_by").references(() => admins.id, { onDelete: "set null" }),
     createdAt: createdAt(),

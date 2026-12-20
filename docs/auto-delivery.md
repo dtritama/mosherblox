@@ -72,7 +72,7 @@ the proven sender refusal above.
   It taps "Switch accounts" by its text, or right above a readable "Sign out". Texts may have misread
   letters: themed fonts make "a" look like "o" (`foldText`). Accounts with the "Signed out" label, or
   that refused a switch in the last 10 minutes, are reported
-  in the heartbeat → `sender_accounts.signed_out_at`, skipped, and shown as "Cek login di HP".
+  in the heartbeat → `sender_accounts.signed_out_at`, skipped, and shown as "HP belum bisa ganti ke akun ini".
 - **Screens are read by text, not colour** (accounts can have a themed Roblox: green buttons, other
   font). Roblox opens the number keyboard by itself, which pushes the sheet up; the script only types
   when it sees that layout (key positions: Redfinger 720x1280, `KEYPAD_COLS` / `KEYPAD_ROWS`), checks the number on screen before Next, and proves the logged-in account again before a job
@@ -120,6 +120,7 @@ admin confirming payments by hand → bulk "paid" (phase 2) and a payment gatewa
 | Queue, claim, sending, result, watch        | `src/server/delivery/service.ts`                                                   |
 | Agent auth, rate limit                      | `src/server/delivery/agent-api.ts`                                                 |
 | Agent API                                   | `src/app/api/agent/*`                                                              |
+| Timing log ("Catatan waktu" on the order)   | `deliveries.runs`, `src/lib/delivery/timings.ts`; steps timed by the agent (1.10+) |
 | Queue on "paid"                             | `setOrderStatusAction` (`src/server/admin/actions.ts`)                             |
 | Cancel on manual handling                   | `transitionOrder` (`src/server/orders/service.ts`)                                 |
 | Worker + Discord                            | `src/worker/index.mts`, `src/server/notify/discord.ts`                             |
@@ -139,7 +140,7 @@ agent; wrong tokens are rate-limited per IP.
 | `/api/agent/heartbeat` (every ~30 s)      | `{ balance?, senderUsername?, appVersion?, signedOut?: [username] }`                                           | `{ ok, enabled, paused, pauseReason, dryRun, gapSeconds, senders: [{ username, robloxUserId }] }`                                       |
 | `/api/agent/claim` (every ~3 s when idle) | `{ balance?, senderUsername?, canSwitch? }` (`canSwitch: false` = only jobs for this account)                  | `{ job: { id, robloxUserId, username, amount, dryRun, leaseUntil, sender: { id, username } \| null } \| null, reason?, gapSeconds }`    |
 | `/api/agent/jobs/:id/sending`             | `{ balanceBefore?, senderUsername }`                                                                           | `{ ok: true }` → tap Send. `wrongSender` → switch to `job.sender` first. Anything else (or no answer) → **don't tap**, report `aborted` |
-| `/api/agent/jobs/:id/result`              | multipart (`outcome`, `code?`, `message?`, `balanceAfter?`, `screenshot` file) or JSON with `screenshotBase64` | `{ ok, status }`; sending it twice is harmless                                                                                          |
+| `/api/agent/jobs/:id/result`              | multipart (`outcome`, `code?`, `message?`, `balanceAfter?`, `screenshot` file) or JSON with `screenshotBase64`, `timings?` | `{ ok, status }`; sending it twice is harmless                                                                                          |
 
 `outcome`: `sent` (Roblox success screen), `refused` (Roblox refusal screen after Send), `unclear`,
 `aborted` (gave up before Send), `dryRun`. The agent must only say `sent` when it saw the success

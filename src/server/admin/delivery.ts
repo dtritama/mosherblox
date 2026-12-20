@@ -3,6 +3,7 @@ import { and, asc, count, desc, eq, gte, inArray, isNotNull, min, sql, sum } fro
 import { getDb, schema } from "@/server/db";
 import { senderBlock, senderCapacity } from "@/lib/delivery/senders";
 import type { DeliveryConfig } from "@/lib/delivery/config";
+import type { DeliveryRun } from "@/lib/delivery/timings";
 import type { DeliveryStatus } from "@/lib/delivery/status";
 import { cookieVaultReady } from "@/server/delivery/sender-cookie";
 import { withTotals } from "@/server/delivery/senders";
@@ -289,21 +290,28 @@ export interface AdminDeliveryPart {
 /** The bot's job for one order (order page) with every part it sent, or null. */
 export async function getOrderDelivery(
   orderId: string,
-): Promise<(AdminDeliveryJob & { parts: AdminDeliveryPart[] }) | null> {
+): Promise<(AdminDeliveryJob & { parts: AdminDeliveryPart[]; runs: DeliveryRun[] }) | null> {
   const [row] = await jobsQuery().where(eq(deliveries.orderId, orderId)).limit(1);
   if (!row) return null;
-  const parts = await getDb()
-    .select({
-      id: deliveryParts.id,
-      amount: deliveryParts.amount,
-      senderUsername: senderAccounts.username,
-      agentName: deliveryAgents.name,
-      sentAt: deliveryParts.sentAt,
-    })
-    .from(deliveryParts)
-    .leftJoin(senderAccounts, eq(senderAccounts.id, deliveryParts.senderAccountId))
-    .leftJoin(deliveryAgents, eq(deliveryAgents.id, deliveryParts.agentId))
-    .where(eq(deliveryParts.deliveryId, row.id))
-    .orderBy(asc(deliveryParts.sentAt));
-  return { ...toJob(row), parts: parts.map((part) => ({ ...part, sentAt: part.sentAt.toISOString() })) };
+  const [[timing], parts] = await Promise.all([
+    getDb().select({ runs: deliveries.runs }).from(deliveries).where(eq(deliveries.id, row.id)),
+    getDb()
+      .select({
+        id: deliveryParts.id,
+        amount: deliveryParts.amount,
+        senderUsername: senderAccounts.username,
+        agentName: deliveryAgents.name,
+        sentAt: deliveryParts.sentAt,
+      })
+      .from(deliveryParts)
+      .leftJoin(senderAccounts, eq(senderAccounts.id, deliveryParts.senderAccountId))
+      .leftJoin(deliveryAgents, eq(deliveryAgents.id, deliveryParts.agentId))
+      .where(eq(deliveryParts.deliveryId, row.id))
+      .orderBy(asc(deliveryParts.sentAt)),
+  ]);
+  return {
+    ...toJob(row),
+    runs: timing?.runs ?? [],
+    parts: parts.map((part) => ({ ...part, sentAt: part.sentAt.toISOString() })),
+  };
 }

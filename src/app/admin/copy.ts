@@ -671,7 +671,7 @@ export const adminCopy = {
         disabled: "Nonaktif",
         limited: "Kena limit sampai {time}",
         cookie: "Cookie tidak berlaku",
-        signedOut: "Cek login di HP",
+        signedOut: "HP belum bisa ganti ke akun ini",
         noPhone: "Belum dipasang ke HP",
       },
       cookie: {
@@ -790,6 +790,24 @@ export const adminCopy = {
       sent: "Terkirim otomatis. Screenshot-nya ada di Bukti pengiriman.",
       split: "Dikirim dari beberapa akun",
       manage: "Buka halaman Auto-kirim",
+    },
+    timing: {
+      title: "Catatan waktu",
+      steps: {
+        account: "cek/ganti akun",
+        profile: "buka profil",
+        amount: "isi jumlah",
+        confirm: "cek konfirmasi",
+        send: "kirim",
+      },
+      rest: "simpan bukti",
+      whole: "Dari masuk antrean sampai selesai: {time}",
+      outcomes: {
+        refused: "ditolak",
+        unclear: "tidak jelas",
+        aborted: "dibatalkan sebelum Send",
+        dryRun: "uji coba",
+      } as Record<string, string>,
     },
     bulk: {
       select: "Pilih {id}",

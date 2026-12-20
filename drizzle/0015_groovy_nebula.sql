@@ -1,0 +1,1 @@
+ALTER TABLE "deliveries" ADD COLUMN "runs" jsonb DEFAULT '[]'::jsonb NOT NULL;
