@@ -671,7 +671,7 @@ export const adminCopy = {
         disabled: "Nonaktif",
         limited: "Kena limit sampai {time}",
         cookie: "Cookie tidak berlaku",
-        signedOut: "Perlu login di HP",
+        signedOut: "Cek login di HP",
         noPhone: "Belum dipasang ke HP",
       },
       cookie: {

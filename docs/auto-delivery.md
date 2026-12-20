@@ -67,10 +67,12 @@ the proven sender refusal above.
   scroll down) and reads who is logged in (the check mark) and who is signed out. Only when the list
   can't be read does it open the profiles (your own shows "Edit profile"). For a job of another
   account it taps the @username there and only goes on when that account's own profile shows "Edit
-  profile", or else when the check mark moved to it. An account it
-  doesn't recognise → it waits 2 minutes, no non-stop checking. It only taps "Switch accounts" when it read that text ("Sign out" is
-  right below it). Accounts listed as "Signed out" (or missing, or refusing the switch) are reported
-  in the heartbeat → `sender_accounts.signed_out_at`, skipped, and shown as "Perlu login di HP".
+  profile", or else when the check mark moved to it. It never
+  switches without a job; when it doesn't recognise the account, the server picks one with room left.
+  It taps "Switch accounts" by its text, or right above a readable "Sign out". Texts may have misread
+  letters: themed fonts make "a" look like "o" (`foldText`). Accounts with the "Signed out" label, or
+  that refused a switch in the last 10 minutes, are reported
+  in the heartbeat → `sender_accounts.signed_out_at`, skipped, and shown as "Cek login di HP".
 - **Screens are read by text, not colour** (accounts can have a themed Roblox: green buttons, other
   font). Roblox opens the number keyboard by itself, which pushes the sheet up; the script only types
   when it sees that layout (key positions: Redfinger 720x1280, `KEYPAD_COLS` / `KEYPAD_ROWS`), checks the number on screen before Next, and proves the logged-in account again before a job
