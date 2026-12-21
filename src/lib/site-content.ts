@@ -37,7 +37,13 @@ export interface FaqItemContent {
 /** Edited texts by dictionary path ("hero.description"). Empty / missing = the default text. */
 export type TextContent = Record<string, Partial<LocalizedText>>;
 
+/** Home hero designs: "pendulum" = swinging logo that wipes the text, "cards" = text between two order-card decks. */
+export const HERO_DESIGNS = ["pendulum", "cards"] as const;
+export type HeroDesign = (typeof HERO_DESIGNS)[number];
+export const defaultHero: HeroDesign = "pendulum";
+
 export interface SiteContent {
+  hero: HeroDesign;
   /** null = not edited: use the defaults. */
   banners: BannerContent[] | null;
   contact: ContactContent;
@@ -46,6 +52,7 @@ export interface SiteContent {
 }
 
 export const CONTENT_KEYS = {
+  hero: "content.hero",
   banners: "content.banners",
   contact: "content.contact",
   faq: "content.faq",
@@ -58,7 +65,13 @@ export const defaultContact: ContactContent = {
   whatsappGroup: siteConfig.contact.whatsappGroup.url,
 };
 
-export const defaultContent: SiteContent = { banners: null, contact: defaultContact, faq: null, texts: {} };
+export const defaultContent: SiteContent = {
+  hero: defaultHero,
+  banners: null,
+  contact: defaultContact,
+  faq: null,
+  texts: {},
+};
 
 export const CONTENT_LIMITS = {
   banners: 8,
@@ -103,6 +116,8 @@ export const TEXT_GROUPS: TextGroup[] = [
     fields: [
       { path: "hero.headline", label: "Judul besar" },
       { path: "hero.highlight", label: "Judul (bagian hijau)" },
+      { path: "hero.question", label: "Teks ayunan logo: pertanyaan" },
+      { path: "hero.answer", label: "Teks ayunan logo: jawaban" },
       { path: "hero.description", label: "Deskripsi", multiline: true },
     ],
   },
@@ -249,6 +264,11 @@ function isHttps(value: string, hosts?: readonly string[]) {
   }
 }
 
+export function parseHero(input: unknown): Parsed<HeroDesign> {
+  const design = HERO_DESIGNS.find((item) => item === input);
+  return design ? { ok: true, value: design } : fail("invalid");
+}
+
 export function parseBanners(input: unknown): Parsed<BannerContent[]> {
   if (!Array.isArray(input)) return fail("invalid");
   if (input.length > CONTENT_LIMITS.banners) return fail("tooMany");
@@ -318,6 +338,7 @@ export function mergeContent(stored: Partial<Record<keyof SiteContent, unknown>>
     return parsed.ok ? parsed.value : fallback;
   };
   return {
+    hero: pick(stored.hero, parseHero, defaultHero),
     banners: pick<BannerContent[] | null>(stored.banners, parseBanners, null),
     contact: pick(stored.contact, parseContact, defaultContact),
     faq: pick<FaqItemContent[] | null>(stored.faq, parseFaq, null),

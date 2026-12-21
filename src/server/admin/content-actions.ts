@@ -9,6 +9,7 @@ import {
   parseBanners,
   parseContact,
   parseFaq,
+  parseHero,
   parseTexts,
   type BannerContent,
   type ContentError,
@@ -40,6 +41,12 @@ export async function saveContentAction(field: keyof SiteContent, input: unknown
   if (!admin) return { error: "forbidden" };
   try {
     switch (field) {
+      case "hero": {
+        const parsed = parseHero(input);
+        if (!parsed.ok) return parsed;
+        await saveContent("hero", parsed.value, admin.id);
+        break;
+      }
       case "banners": {
         const parsed = parseBanners(input);
         if (!parsed.ok) return parsed;
@@ -85,7 +92,7 @@ export async function saveContentAction(field: keyof SiteContent, input: unknown
 export async function resetContentAction(field: keyof SiteContent): Promise<ContentState> {
   const admin = await requireOwner();
   if (!admin) return { error: "forbidden" };
-  if (!["banners", "contact", "faq", "texts"].includes(field)) return { error: "invalid" };
+  if (!["hero", "banners", "contact", "faq", "texts"].includes(field)) return { error: "invalid" };
   try {
     const files = field === "banners" ? uploads((await getFreshContent()).content.banners) : [];
     await resetContent(field);

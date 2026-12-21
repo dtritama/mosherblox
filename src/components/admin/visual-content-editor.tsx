@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { adminCopy } from "@/app/admin/copy";
+import { HeroDesignPicker } from "@/components/admin/hero-design-picker";
 import { Button } from "@/components/ui/button";
 import { orderConfig } from "@/data/orders";
 import { locales, type Locale, type LocalizedText } from "@/i18n/config";
@@ -36,6 +37,7 @@ import {
   type BannerContent,
   type ContactContent,
   type FaqItemContent,
+  type HeroDesign,
   type SiteContent,
   type TextContent,
 } from "@/lib/site-content";
@@ -49,6 +51,7 @@ const inputClass =
 
 /** Every part filled in (defaults included), so the preview and the side panel never guess. */
 interface Draft {
+  hero: HeroDesign;
   banners: BannerContent[];
   contact: ContactContent;
   faq: FaqItemContent[];
@@ -56,7 +59,7 @@ interface Draft {
 }
 
 type Field = keyof Draft;
-const FIELDS: Field[] = ["banners", "contact", "faq", "texts"];
+const FIELDS: Field[] = ["hero", "banners", "contact", "faq", "texts"];
 const DEVICES = { phone: 390, desktop: 1440 } as const;
 type Device = keyof typeof DEVICES;
 
@@ -323,6 +326,16 @@ export function VisualContentEditor({
       </div>
 
       <aside className="grid content-start gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto">
+        <Panel title={t.hero.title}>
+          <HeroDesignPicker
+            value={draft.hero}
+            disabled={!owner}
+            onChange={(hero) => {
+              setDraft((current) => ({ ...current, hero }));
+              frameRef.current?.contentWindow?.scrollTo({ top: 0 });
+            }}
+          />
+        </Panel>
         <Inspector
           draft={draft}
           selected={selected}

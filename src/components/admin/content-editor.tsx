@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState, useTransition, type ReactNode } from "react";
 
 import { adminCopy } from "@/app/admin/copy";
+import { HeroDesignPicker } from "@/components/admin/hero-design-picker";
 import { SubmitError } from "@/components/checkout/submit-error";
 import { Button } from "@/components/ui/button";
 import { orderConfig } from "@/data/orders";
@@ -15,11 +16,13 @@ import {
   parseBanners,
   parseContact,
   parseFaq,
+  parseHero,
   parseTexts,
   TEXT_GROUPS,
   type BannerContent,
   type ContactContent,
   type FaqItemContent,
+  type HeroDesign,
   type Parsed,
   type SiteContent,
   type TextContent,
@@ -464,6 +467,15 @@ function PlainField({
 }
 
 /* ---------------------------------------------- Contact ---------------------------------------------- */
+
+export function HeroEditor({ initial, ...meta }: { initial: HeroDesign } & Meta) {
+  const editor = useEditor("hero", initial, parseHero);
+  return (
+    <Part field="hero" title={t.hero.title} description={t.hero.description} meta={meta} editor={editor}>
+      <HeroDesignPicker value={editor.value} onChange={editor.setValue} className="max-w-md" />
+    </Part>
+  );
+}
 
 export function ContactEditor({ initial, ...meta }: { initial: ContactContent } & Meta) {
   const editor = useEditor("contact", initial, parseContact);

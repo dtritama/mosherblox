@@ -136,7 +136,7 @@ export function Hero({ deliveries }: { deliveries: RecentDeliveries }) {
   );
 }
 
-function HeroBackdrop() {
+export function HeroBackdrop() {
   return (
     <div aria-hidden="true" className="absolute inset-0 -z-10">
       <div className="absolute inset-0 bg-grid mask-[radial-gradient(ellipse_at_center,black_30%,transparent_75%)]" />
