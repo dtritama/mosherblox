@@ -2,6 +2,7 @@ import "server-only";
 import { eq, inArray } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { getDb, schema } from "@/server/db";
+import { getAutoStock } from "@/server/delivery/stock";
 import { getAllCheckoutProducts } from "@/lib/catalog";
 import { getFreshGamepassCatalog } from "@/server/gamepasses";
 import { getFreshShopCatalog } from "@/server/shop";
@@ -11,6 +12,8 @@ import { defaultSettings, mergeSettings, SETTING_KEYS, type SiteSettings } from 
  * Store settings (/admin/settings) over the defaults in src/data/*.
  * - getSiteSettings(): cached, for pages (fast; refreshed within a minute, instantly after a save).
  * - getFreshSettings(): straight from the database, for pricing and creating orders.
+ * - getStoredSettings(): fresh, exactly as saved (admin form): `robuxStock` is the typed number even
+ *   while the automatic stock is on.
  * A database problem never breaks the shop: the defaults are used instead.
  */
 
@@ -37,6 +40,24 @@ async function readFromDb(): Promise<SiteSettings> {
 }
 
 export async function getSiteSettings(): Promise<SiteSettings> {
+  const settings = await getCachedSettings();
+  return settings.robuxStockAuto ? { ...settings, robuxStock: await getCachedAutoStock() } : settings;
+}
+
+/** Changes with every order and send, so pages refresh it more often. The checkout always reads it fresh. */
+async function getCachedAutoStock(): Promise<number | null> {
+  "use cache";
+  cacheTag(SETTINGS_TAG);
+  cacheLife({ stale: 300, revalidate: 30, expire: 300 });
+  try {
+    return (await getAutoStock()).stock;
+  } catch (error) {
+    console.warn("[settings] automatic stock unavailable:", error instanceof Error ? error.message : error);
+    return null;
+  }
+}
+
+async function getCachedSettings(): Promise<SiteSettings> {
   "use cache";
   cacheTag(SETTINGS_TAG);
   cacheLife("minutes");
@@ -50,6 +71,18 @@ export async function getSiteSettings(): Promise<SiteSettings> {
 }
 
 export async function getFreshSettings(): Promise<SiteSettings> {
+  const settings = await getStoredSettings();
+  if (!settings.robuxStockAuto) return settings;
+  try {
+    return { ...settings, robuxStock: (await getAutoStock()).stock };
+  } catch (error) {
+    // Selling Robux we may not have is worse than selling none for a moment.
+    console.error("[settings] automatic stock failed", error);
+    return { ...settings, robuxStock: 0 };
+  }
+}
+
+export async function getStoredSettings(): Promise<SiteSettings> {
   try {
     return await readFromDb();
   } catch (error) {

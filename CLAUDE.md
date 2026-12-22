@@ -226,7 +226,10 @@ Rules:
     paid/claimed pre-orders not finished). Sold-out and stock rules still apply.
 - **Robux stock** (`robuxStock` setting, admin): shown on the Robux page/home; less than the minimum = every Robux
   method sold out; presets, slider and +/- stop at the stock (`getRobuxOrderMax()`); bigger orders are refused (`notEnoughStock`); completing a Robux order subtracts
-  its amount inside `transitionOrder()`. **Public stats / leaderboard / reviews** are cached
+  its amount inside `transitionOrder()`. **Automatic stock** (`robuxStockAuto` setting, "Ikuti akun pengirim bot", off by
+  default): `robuxStock` becomes what the sender accounts can still send minus open Send Username orders, unpaid ones
+  included (`lib/delivery/stock.ts`, `server/delivery/stock.ts`), 30 s cache on pages; order creation re-checks it under
+  a lock (`takeAutoStock`). `getStoredSettings()` = the typed number. **Public stats / leaderboard / reviews** are cached
   (`server/stats.ts` tag `stats`, `server/leaderboard.ts`, `server/reviews.ts` tag `reviews`) and
   refreshed by admin actions (`updateTag`). Counter = real completed Send Username orders (always
   shown). Total Robux sold (`sections/robux-sold.tsx`, next to the leaderboard) = Robux in completed orders, all methods. Leaderboard = completed orders only, all time, masked names (`lib/mask.ts`), no voucher

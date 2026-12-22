@@ -39,6 +39,11 @@ export interface SiteSettings {
    * automatically. null = not tracked (hidden, no limit).
    */
   robuxStock: number | null;
+  /**
+   * The stock follows what the bot's sender accounts can still send (lib/delivery/stock.ts) instead of
+   * the number above: getSiteSettings() / getFreshSettings() then return that in `robuxStock`.
+   */
+  robuxStockAuto: boolean;
   /** false = new orders are pre-orders, processed after the store opens again. */
   storeOpen: boolean;
   /** Shown to buyers while the store is closed. Empty English = the Indonesian text. */
@@ -55,6 +60,7 @@ export const defaultSettings: SiteSettings = {
   qris: { ...manualQris },
   soldOut: { robuxMethods: [], products: [] },
   robuxStock: null,
+  robuxStockAuto: false,
   storeOpen: true,
   closedMessage: {
     id: "Kami lagi istirahat sebentar. Pesananmu kami proses begitu toko buka lagi ya!",
@@ -71,6 +77,7 @@ export const SETTING_KEYS = {
   qris: "payment.qris",
   soldOut: "stock.soldOut",
   robuxStock: "robux.stock",
+  robuxStockAuto: "robux.stockAuto",
   storeOpen: "store.open",
   closedMessage: "store.closedMessage",
   snow: "effects.snow",
@@ -245,6 +252,8 @@ export function mergeSettings(
       : defaultSettings.qris,
     soldOut: stored.soldOut !== undefined ? parseSoldOut(stored.soldOut, productSlugs) : defaultSettings.soldOut,
     robuxStock: isValidStock(stored.robuxStock) ? stored.robuxStock : defaultSettings.robuxStock,
+    robuxStockAuto:
+      typeof stored.robuxStockAuto === "boolean" ? stored.robuxStockAuto : defaultSettings.robuxStockAuto,
     storeOpen: typeof stored.storeOpen === "boolean" ? stored.storeOpen : defaultSettings.storeOpen,
     closedMessage: parseClosedMessage(stored.closedMessage) ?? defaultSettings.closedMessage,
     snow: typeof stored.snow === "boolean" ? stored.snow : defaultSettings.snow,

@@ -33,6 +33,7 @@ import { deleteProof, saveProof } from "@/server/payments/proof-storage";
 import { rateLimit } from "@/server/rate-limit";
 import { resolveCheckoutPayment } from "@/server/payment-methods";
 import { getFreshSettings } from "@/server/settings";
+import { NotEnoughStockError } from "@/server/delivery/stock";
 import { notifyTeam } from "@/server/jobs/queue";
 import { after } from "next/server";
 import { isProductSoldOut, isRobuxMethodSoldOut, type SiteSettings } from "@/lib/settings";
@@ -105,6 +106,7 @@ async function create(
     const order = await createOrder({ ...quote.quote, ...roblox }, {
       expiryMinutes: settings.orderExpiryMinutes,
       isPreorder,
+      autoStock: kind === "robux" && settings.robuxStockAuto,
       ...(login ? { login: (orderId: string) => sealLogin(orderId, login.data, image) } : {}),
     });
     // Optional ping for every new order (DISCORD_NOTIFY_NEW_ORDERS=1); after the response is sent.
@@ -112,6 +114,7 @@ async function create(
     return { ok: true, order };
   } catch (error) {
     if (image) await deleteLoginImage(image.file).catch(() => undefined);
+    if (error instanceof NotEnoughStockError) return { ok: false, error: "notEnoughStock" };
     console.error("[orders] create failed", error);
     return { ok: false, error: "unavailable" };
   }
@@ -230,10 +233,15 @@ export async function createRobuxGroupOrderAction(input: RobuxGroupOrderInput): 
   if (Object.keys(fields).length > 0) return { ok: false, error: "invalid", fields };
 
   try {
-    const order = await createOrderGroup(quotes, { expiryMinutes: settings.orderExpiryMinutes, isPreorder });
+    const order = await createOrderGroup(quotes, {
+      expiryMinutes: settings.orderExpiryMinutes,
+      isPreorder,
+      autoStock: settings.robuxStockAuto,
+    });
     if (process.env.DISCORD_NOTIFY_NEW_ORDERS === "1") after(() => notifyTeam({ kind: "newOrder", orderId: order.id }));
     return { ok: true, order };
   } catch (error) {
+    if (error instanceof NotEnoughStockError) return { ok: false, error: "notEnoughStock" };
     console.error("[orders] group create failed", error);
     return { ok: false, error: "unavailable" };
   }

@@ -12,6 +12,7 @@ import { providerFor } from "@/server/payments/provider";
 import { deliveryProofUrl } from "@/server/payments/proof-storage";
 import { SETTING_KEYS } from "@/lib/settings";
 import { wipeOrderLogin } from "@/server/orders/login-vault";
+import { takeAutoStock } from "@/server/delivery/stock";
 
 /**
  * Order domain: create, look up and move orders through the status machine, and record the
@@ -126,10 +127,13 @@ export async function createOrder(
   {
     expiryMinutes = orderConfig.expiryMinutes,
     isPreorder = false,
+    autoStock = false,
     login,
   }: {
     expiryMinutes?: number;
     isPreorder?: boolean;
+    /** Automatic Robux stock: checked again in the transaction (throws NotEnoughStockError). */
+    autoStock?: boolean;
     /** Roblox Plus: the encrypted login row for the new order ID (stored in the same transaction). */
     login?: (orderId: string) => typeof schema.orderLogins.$inferInsert;
   } = {},
@@ -144,6 +148,7 @@ export async function createOrder(
     const total = quote.subtotal + quote.fee + uniqueCode;
     try {
       const [row, payment] = await db.transaction(async (tx) => {
+        if (autoStock) await takeAutoStock(tx, quote.robuxAmount ?? 0);
         const [created] = await tx
           .insert(orders)
           .values({
@@ -183,7 +188,8 @@ export async function createOrderGroup(
   {
     expiryMinutes = orderConfig.expiryMinutes,
     isPreorder = false,
-  }: { expiryMinutes?: number; isPreorder?: boolean } = {},
+    autoStock = false,
+  }: { expiryMinutes?: number; isPreorder?: boolean; autoStock?: boolean } = {},
 ): Promise<Order> {
   if (quotes.length < 2) throw new Error("A group needs at least two orders");
   const db = getDb();
@@ -199,6 +205,12 @@ export async function createOrderGroup(
     const expiresAt = new Date(Date.now() + expiryMinutes * 60_000);
     try {
       const lead = await db.transaction(async (tx) => {
+        if (autoStock) {
+          await takeAutoStock(
+            tx,
+            quotes.reduce((sum, quote) => sum + (quote.robuxAmount ?? 0), 0),
+          );
+        }
         let leadRow: OrderRow | null = null;
         let leadPayment: PaymentRow | null = null;
         // payTo lives on the payment row (the provider above), not on the order.

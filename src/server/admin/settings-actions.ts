@@ -94,6 +94,15 @@ export async function saveRobuxStockAction(_prev: SettingsState, formData: FormD
   });
 }
 
+/** Stock switch: follow what the bot's sender accounts can send, or use the typed number. */
+export async function setRobuxStockAutoAction(on: boolean): Promise<SettingsState> {
+  return run(async (admin) => {
+    if (typeof on !== "boolean") return { error: "invalid" };
+    await saveSetting("robuxStockAuto", on, admin.id);
+    return { ok: true };
+  });
+}
+
 /** Header switch: open / close the store for new orders. */
 export async function setStoreOpenAction(open: boolean): Promise<SettingsState> {
   return run(async (admin) => {

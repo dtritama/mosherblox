@@ -219,6 +219,24 @@ function QueueCard({ data }: { data: DeliveryOverview }) {
           ) : null}
         </p>
       ) : null}
+      {data.tooBig.length > 0 ? (
+        <div className="mt-3 rounded-xl bg-blush-50 px-4 py-3 text-sm text-blush-900">
+          <p>{interpolate(t.queue.tooBig, { n: data.tooBig.length, can: robux(data.tooBig[0].onlyCanSend ?? 0) })}</p>
+          <ul className="mt-1 flex flex-wrap gap-x-4">
+            {data.tooBig.map((job) => (
+              <li key={job.id}>
+                <Link
+                  href={`/admin/orders/${job.orderId}`}
+                  className="inline-flex min-h-11 items-center gap-1.5 underline-offset-4 hover:underline"
+                >
+                  <span className="font-mono font-semibold">{job.orderId}</span>
+                  <span className="tabular-nums">{robux(job.amount - job.sentAmount)} Robux</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -329,9 +347,16 @@ function JobSummary({ job }: { job: AdminDeliveryJob }) {
           {job.errorMessage}
         </p>
       ) : null}
+      {job.onlyCanSend !== null ? <p className="mt-1 text-sm text-ink-700">{jobWaitReason(job)}</p> : null}
     </div>
   );
 }
+
+/** Why a big order waits: more Robux than all sender accounts can send now. */
+export const jobWaitReason = (job: AdminDeliveryJob) =>
+  job.onlyCanSend === null
+    ? null
+    : interpolate(t.jobs.tooBig, { need: robux(job.amount - job.sentAmount), can: robux(job.onlyCanSend) });
 
 /** "100 dari 200 Robux sudah terkirim" while an order is shared by several accounts. */
 export const jobProgress = (job: AdminDeliveryJob) =>

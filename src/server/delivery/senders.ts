@@ -21,6 +21,9 @@ import { checkSenderCookie, openCookie, sealCookie } from "@/server/delivery/sen
 
 const { deliveries, deliveryAgents, deliveryParts, senderAccounts } = schema;
 
+/** The database, or a transaction (then every read stays on its connection). */
+export type DbReader = Pick<ReturnType<typeof getDb>, "select" | "execute">;
+
 /** A cookie-checked balance older than this is refreshed by the worker. */
 export const BALANCE_FRESH_MS = 3 * 60_000;
 
@@ -28,7 +31,7 @@ export const BALANCE_FRESH_MS = 3 * 60_000;
  * Robux each account sent this Roblox day (since 07:00 WIB) and in the last 30 days. Counts proven
  * sends and, to be safe, what may have been sent (still `sending`, or `needs_check` after Send).
  */
-export async function sentTotals(ids: string[], now = new Date()) {
+export async function sentTotals(ids: string[], now = new Date(), db: DbReader = getDb()) {
   const totals = new Map<string, { day: number; month: number }>();
   if (ids.length === 0) return totals;
   const dayStart = limitDayStart(now);
@@ -37,7 +40,7 @@ export async function sentTotals(ids: string[], now = new Date()) {
   const day = sql`${dayStart.toISOString()}::timestamptz`;
   const maybe = sql<number>`coalesce(${deliveries.partAmount}, ${deliveries.amount})`;
   const [sent, maybeSent] = await Promise.all([
-    getDb()
+    db
       .select({
         id: deliveryParts.senderAccountId,
         day: sum(sql`case when ${deliveryParts.sentAt} >= ${day} then ${deliveryParts.amount} else 0 end`).mapWith(
@@ -48,7 +51,7 @@ export async function sentTotals(ids: string[], now = new Date()) {
       .from(deliveryParts)
       .where(and(inArray(deliveryParts.senderAccountId, ids), gte(deliveryParts.sentAt, monthStart)))
       .groupBy(deliveryParts.senderAccountId),
-    getDb()
+    db
       .select({
         id: deliveries.senderAccountId,
         day: sum(sql`case when ${deliveries.sendingAt} >= ${day} then ${maybe} else 0 end`).mapWith(Number),
@@ -74,8 +77,8 @@ export async function sentTotals(ids: string[], now = new Date()) {
 }
 
 /**
- * Robux the OTHER online phones can add to a split order right now: the account each is logged in
- * on, minus what it is already sending and what earlier split orders still wait for.
+ * Robux the OTHER online phones can add to a split order right now: all their accounts (every phone
+ * script switches accounts), minus what it is already sending and what earlier split orders still wait for.
  */
 export async function otherPhonesRoom(agentId: string, onlineSince: Date, now = new Date()): Promise<number> {
   const db = getDb();
@@ -89,7 +92,6 @@ export async function otherPhonesRoom(agentId: string, onlineSince: Date, now = 
         eq(deliveryAgents.enabled, true),
         isNull(deliveryAgents.pausedAt),
         gte(deliveryAgents.lastSeenAt, onlineSince),
-        sql`lower(${senderAccounts.username}) = lower(${deliveryAgents.senderUsername})`,
       ),
     );
   if (rows.length === 0) return 0;
@@ -122,10 +124,15 @@ export async function sendersForAgent(agentId: string, now = new Date()): Promis
   return withTotals(rows, now);
 }
 
-export async function withTotals(rows: SenderAccountRow[], now = new Date()): Promise<SenderState[]> {
+export async function withTotals(
+  rows: SenderAccountRow[],
+  now = new Date(),
+  db: DbReader = getDb(),
+): Promise<SenderState[]> {
   const totals = await sentTotals(
     rows.map((row) => row.id),
     now,
+    db,
   );
   return rows.map((row) => ({
     id: row.id,

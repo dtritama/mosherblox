@@ -43,6 +43,7 @@ import {
   saveRobuxRatesAction,
   saveRobuxStockAction,
   saveSoldOutAction,
+  setRobuxStockAutoAction,
   setSnowAction,
   type SettingsState,
 } from "@/server/admin/settings-actions";
@@ -109,6 +110,24 @@ export function ResetButton({ field }: { field: keyof SiteSettings }) {
 
 /** On / off switch for the seasonal snow on the store pages. Saves at once. */
 export function SnowSwitch({ initial }: { initial: boolean }) {
+  return <SettingSwitch initial={initial} save={setSnowAction} copy={t.snow} />;
+}
+
+/** Follow the bot's sender accounts instead of the typed number. */
+export function AutoStockSwitch({ initial }: { initial: boolean }) {
+  return <SettingSwitch initial={initial} save={setRobuxStockAutoAction} copy={t.robuxStock.auto} />;
+}
+
+/** One on/off setting that saves at once. */
+function SettingSwitch({
+  initial,
+  save,
+  copy,
+}: {
+  initial: boolean;
+  save: (on: boolean) => Promise<SettingsState>;
+  copy: { label: string; on: string; off: string };
+}) {
   const router = useRouter();
   const [on, setOn] = useState(initial);
   const [pending, setPending] = useState(false);
@@ -121,7 +140,7 @@ export function SnowSwitch({ initial }: { initial: boolean }) {
     setError(undefined);
     setOn(next);
     try {
-      const result = await setSnowAction(next);
+      const result = await save(next);
       if (result.ok) router.refresh();
       else {
         setOn(!next);
@@ -162,10 +181,10 @@ export function SnowSwitch({ initial }: { initial: boolean }) {
         </button>
         <div>
           <p id={labelId} className="text-sm font-semibold text-ink-900">
-            {t.snow.label}
+            {copy.label}
           </p>
           <p role="status" className="text-xs text-ink-500">
-            {on ? t.snow.on : t.snow.off}
+            {on ? copy.on : copy.off}
           </p>
         </div>
       </div>

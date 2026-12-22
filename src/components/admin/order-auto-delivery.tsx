@@ -8,6 +8,7 @@ import { adminCopy } from "@/app/admin/copy";
 import {
   JobDialog,
   jobProgress,
+  jobWaitReason,
   JobStatus,
   smallButton,
   useRun,
@@ -57,7 +58,7 @@ export function OrderAutoDelivery({
         ? t.order.notPaid
         : t.order.none
     : job.status === "queued"
-      ? t.order.waiting
+      ? (jobWaitReason(job) ?? t.order.waiting)
       : job.status === "claimed" || job.status === "sending"
         ? t.order.working
         : job.status === "sent"

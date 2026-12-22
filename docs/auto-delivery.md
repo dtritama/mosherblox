@@ -188,3 +188,11 @@ Claim `reason`: `off`, `paused`, `empty`, `noSender` (every account of this phon
 3. Two Redfinger plans + two dedicated sender accounts with Roblox Plus.
 4. Pre-orders: queue when the store reopens, or always manual (now: manual).
 5. Starting maximum per automatic order (now: 1.000 Robux).
+
+## Automatic stock
+
+Admin → Pengaturan → Stok Robux → "Ikuti akun pengirim bot" (`robux.stockAuto`, off by default). Store stock =
+balance / day / 30-day room of all enabled accounts on enabled phones (`totalRoom`), minus open Send Username
+orders the bot still has to send, including unpaid ones until their payment time is over. An offline phone still
+counts (its orders wait). Not subtracted: test runs, cancelled jobs, and a waiting order bigger than everything the
+accounts can send (it waits, smaller orders go past it; the order page and Auto-kirim say why).

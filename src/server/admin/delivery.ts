@@ -1,11 +1,12 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, min, sql, sum } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, min, sql, sum } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import { senderBlock, senderCapacity } from "@/lib/delivery/senders";
 import type { DeliveryConfig } from "@/lib/delivery/config";
 import type { DeliveryRun } from "@/lib/delivery/timings";
 import type { DeliveryStatus } from "@/lib/delivery/status";
 import { cookieVaultReady } from "@/server/delivery/sender-cookie";
+import { sendableNow } from "@/server/delivery/stock";
 import { withTotals } from "@/server/delivery/senders";
 import { AGENT_ONLINE_SECONDS, getDeliveryConfig } from "@/server/delivery/service";
 
@@ -71,6 +72,8 @@ export interface AdminDeliveryJob {
   reachedSend: boolean;
   queuedAt: string;
   finishedAt: string | null;
+  /** Waiting for more than all sender accounts can send now: what they can send. Null = not the case. */
+  onlyCanSend: number | null;
 }
 
 export interface DeliveryOverview {
@@ -92,6 +95,8 @@ export interface DeliveryOverview {
   problems: AdminDeliveryJob[];
   /** Latest jobs, any status. */
   recent: AdminDeliveryJob[];
+  /** Waiting orders bigger than what all sender accounts can send now (oldest first, max 20). */
+  tooBig: AdminDeliveryJob[];
 }
 
 /** Midnight WIB today. */
@@ -128,7 +133,10 @@ function jobsQuery() {
     .leftJoin(senderAccounts, eq(senderAccounts.id, deliveries.senderAccountId));
 }
 
-const toJob = (row: Awaited<ReturnType<typeof jobsQuery>>[number]): AdminDeliveryJob => ({
+const toJob = (
+  row: Awaited<ReturnType<typeof jobsQuery>>[number],
+  canSend: number | null = null,
+): AdminDeliveryJob => ({
   id: row.id,
   orderId: row.orderId,
   status: row.status,
@@ -145,6 +153,7 @@ const toJob = (row: Awaited<ReturnType<typeof jobsQuery>>[number]): AdminDeliver
   reachedSend: row.sendingAt !== null,
   queuedAt: row.queuedAt.toISOString(),
   finishedAt: row.finishedAt?.toISOString() ?? null,
+  onlyCanSend: canSend !== null && row.status === "queued" && row.amount - row.sentAmount > canSend ? canSend : null,
 });
 
 export async function getDeliveryOverview(): Promise<DeliveryOverview> {
@@ -208,7 +217,16 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
 
   const onlineSince = now.getTime() - AGENT_ONLINE_SECONDS * 1000;
   const agentStats = new Map(perAgent.map((row) => [row.id, row]));
-  const states = await withTotals(senderRows, now);
+  const [states, canSend] = await Promise.all([withTotals(senderRows, now), sendableNow()]);
+  const tooBig =
+    canSend === null
+      ? []
+      : await jobsQuery()
+          .where(
+            and(eq(deliveries.status, "queued"), gt(sql`${deliveries.amount} - ${deliveries.sentAmount}`, canSend)),
+          )
+          .orderBy(asc(deliveries.queuedAt))
+          .limit(20);
 
   return {
     config,
@@ -260,8 +278,9 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
         block: senderBlock(state, now) ?? (row.agentId ? null : "noPhone"),
       };
     }),
-    problems: problems.map(toJob),
-    recent: recent.map(toJob),
+    problems: problems.map((row) => toJob(row)),
+    recent: recent.map((row) => toJob(row, canSend)),
+    tooBig: tooBig.map((row) => toJob(row, canSend)),
   };
 }
 
@@ -310,7 +329,7 @@ export async function getOrderDelivery(
       .orderBy(asc(deliveryParts.sentAt)),
   ]);
   return {
-    ...toJob(row),
+    ...toJob(row, row.status === "queued" ? await sendableNow() : null),
     runs: timing?.runs ?? [],
     parts: parts.map((part) => ({ ...part, sentAt: part.sentAt.toISOString() })),
   };

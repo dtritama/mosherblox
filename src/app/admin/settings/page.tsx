@@ -5,6 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { adminCopy } from "@/app/admin/copy";
 import { AdminShell } from "@/components/admin/admin-shell";
 import {
+  AutoStockSwitch,
   ClosedMessageForm,
   ExpiryForm,
   PlusPlansForm,
@@ -19,10 +20,12 @@ import {
 import { robuxConfig } from "@/data/robux";
 import { gamepassProductSlug, getShopProducts } from "@/lib/catalog";
 import { formatAdminDate } from "@/components/admin/status-badge";
-import { interpolate } from "@/i18n/format";
+import { formatNumber, interpolate } from "@/i18n/format";
 import type { SiteSettings } from "@/lib/settings";
 import { requireAdmin } from "@/server/auth/admin";
-import { getFreshSettings, getSettingsMeta, type SettingMeta } from "@/server/settings";
+import { getSettingsMeta, getStoredSettings, type SettingMeta } from "@/server/settings";
+import type { AutoStock } from "@/lib/delivery/stock";
+import { getAutoStock } from "@/server/delivery/stock";
 import { getFreshGamepassCatalog } from "@/server/gamepasses";
 import type { GamepassGame } from "@/data/gamepasses";
 import type { ShopProduct } from "@/lib/shop-catalog";
@@ -56,11 +59,12 @@ export default function AdminSettingsPage() {
 async function Settings() {
   const admin = await requireAdmin();
   const [settings, meta, games, shop] = await Promise.all([
-    getFreshSettings(),
+    getStoredSettings(),
     getSettingsMeta(),
     getFreshGamepassCatalog(),
     getFreshShopCatalog(),
   ]);
+  const autoStock = settings.robuxStockAuto ? await getAutoStock() : null;
   const stockItems = stockItemsFor(games, shop);
   const isOwner = admin.role === "owner";
 
@@ -95,9 +99,13 @@ async function Settings() {
           title={t.robuxStock.title}
           description={t.robuxStock.description}
           meta={meta.robuxStock}
-          owner={isOwner}
+          // Automatic: a reset would only erase the typed number, which isn't on screen.
+          owner={isOwner && !settings.robuxStockAuto}
         >
-          <RobuxStockForm initial={settings.robuxStock} />
+          <div className="grid gap-5">
+            <AutoStockSwitch initial={settings.robuxStockAuto} />
+            {autoStock ? <AutoStockInfo data={autoStock} /> : <RobuxStockForm initial={settings.robuxStock} />}
+          </div>
         </Section>
         <Section
           field="soldOut"
@@ -142,6 +150,46 @@ async function Settings() {
         </Section>
       </fieldset>
     </AdminShell>
+  );
+}
+
+/** How the automatic stock is made up, so the number in the store is never a surprise. */
+function AutoStockInfo({ data }: { data: AutoStock }) {
+  const copy = t.robuxStock.auto;
+  const notes = [
+    data.canSend === 0 ? copy.none : null,
+    data.tooBig > 0 ? interpolate(copy.tooBig, { n: data.tooBig }) : null,
+    data.unknown > 0 ? interpolate(copy.unknown, { n: data.unknown }) : null,
+  ].filter((note) => note !== null);
+  return (
+    <div className="rounded-2xl bg-brand-50 p-4 text-sm text-ink-700">
+      <dl className="grid max-w-md gap-1.5">
+        {(
+          [
+            [copy.canSend, data.canSend],
+            [copy.reserved, data.reserved],
+            [copy.shown, data.stock],
+          ] as const
+        ).map(([label, value], index) => (
+          <div
+            key={label}
+            className={
+              index === 2
+                ? "flex justify-between gap-4 border-t border-brand-200 pt-2 font-bold text-ink-900"
+                : "flex justify-between gap-4"
+            }
+          >
+            <dt>{label}</dt>
+            <dd className="shrink-0 tabular-nums">{formatNumber(value, "id")} Robux</dd>
+          </div>
+        ))}
+      </dl>
+      {notes.map((note) => (
+        <p key={note} className="mt-3 max-w-2xl">
+          {note}
+        </p>
+      ))}
+    </div>
   );
 }
 

@@ -628,6 +628,7 @@ export const adminCopy = {
       sentToday: "Terkirim hari ini",
       robuxToday: "{n} Robux",
       balance: "Saldo akun siap kirim",
+      tooBig: "{n} pesanan butuh Robux lebih banyak dari yang bisa dikirim akun pengirim sekarang ({can} Robux):",
       lasts: "cukup ±{hours} jam dengan kecepatan 3 jam terakhir",
     },
     agents: {
@@ -722,6 +723,8 @@ export const adminCopy = {
       from: "dari @{name}",
       via: "lewat {name}",
       attempts: "percobaan {n}",
+      tooBig:
+        "Butuh {need} Robux, tapi akun pengirim cuma bisa kirim {can} Robux sekarang. Bot mulai sendiri begitu cukup, atau kirim manual.",
       progress: "{sent} dari {total} Robux sudah terkirim",
       reachedSend:
         "Tombol Send sudah ditekan. Cek riwayat transaksi akun pengirim dulu sebelum mencoba lagi, supaya Robux tidak terkirim dua kali.",
@@ -904,7 +907,18 @@ export const adminCopy = {
     robuxStock: {
       title: "Stok Robux",
       description:
-        "Jumlah Robux yang tersedia, ditampilkan di toko. Setiap pesanan Robux yang ditandai selesai otomatis mengurangi stok ini.",
+        "Jumlah Robux yang bisa dibeli, ditampilkan di toko. Pesanan yang lebih besar ditolak. Isi sendiri, atau biarkan mengikuti akun pengirim bot.",
+      auto: {
+        label: "Ikuti akun pengirim bot",
+        on: "Stok di toko mengikuti sisa saldo dan limit akun pengirim.",
+        off: "Stok diisi manual. Pesanan Robux yang selesai otomatis menguranginya.",
+        canSend: "Bisa dikirim akun pengirim sekarang",
+        reserved: "Dipesan pembeli lain",
+        shown: "Stok di toko",
+        none: "Belum ada akun pengirim yang bisa mengirim sekarang, jadi Robux tampil habis di toko.",
+        tooBig: "{n} pesanan lebih besar dari yang bisa dikirim sekarang, jadi tidak dihitung di sini. Cek di Auto-kirim.",
+        unknown: "{n} akun belum diketahui saldonya, jadi dihitung 0. Pasang cookie atau buka akunnya di HP.",
+      },
       amount: "Robux tersedia",
       hint: "Ubah kapan saja (misalnya setelah isi ulang). Pesanan lebih besar dari stok akan ditolak.",
       notTracked: "Belum diatur: stok tidak ditampilkan dan tidak dibatasi. Isi angka lalu simpan untuk mulai melacak.",
