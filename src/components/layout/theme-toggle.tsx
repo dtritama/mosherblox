@@ -1,14 +1,14 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useRef, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { useI18n } from "@/i18n/i18n-provider";
 import { cn } from "@/lib/utils";
 
 /**
- * Light / dark switch. The theme lives on <html data-theme> (set before paint by THEME_SCRIPT,
+ * Light / dark switch. The theme lives on <html data-theme> (set before paint by <ThemeScript />,
  * see app/[lang]/layout.tsx) and in localStorage; this button only flips it.
  *
  * The switch is drawn as a circle that grows from the button over the whole page (View
@@ -22,7 +22,29 @@ export const THEME_KEY = "mb.theme";
  * Runs in <head> before anything paints, so a dark-mode visitor never sees a white flash.
  * Light is the default (the client-approved look); only a saved choice switches to dark.
  */
-export const THEME_SCRIPT = `(function(){try{if(localStorage.getItem(${JSON.stringify(THEME_KEY)})==="dark")document.documentElement.dataset.theme="dark"}catch(e){}})();`;
+const THEME_SCRIPT = `(function(){try{if(localStorage.getItem(${JSON.stringify(THEME_KEY)})==="dark")document.documentElement.dataset.theme="dark"}catch(e){}})();`;
+
+/**
+ * Goes in <head> of a root layout. The script runs once, while the browser reads the page's HTML.
+ * Switching language rebuilds <html> in the browser, where scripts don't run (React warns about
+ * them): there it is plain text, and the effect puts the saved theme back before paint.
+ */
+export function ThemeScript() {
+  useLayoutEffect(() => {
+    try {
+      if (localStorage.getItem(THEME_KEY) === "dark") document.documentElement.dataset.theme = "dark";
+    } catch {
+      // Storage blocked: light theme.
+    }
+  }, []);
+  return (
+    <script
+      type={typeof window === "undefined" ? "text/javascript" : "text/plain"}
+      suppressHydrationWarning
+      dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }}
+    />
+  );
+}
 
 const readTheme = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 

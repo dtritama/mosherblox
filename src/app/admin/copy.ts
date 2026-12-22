@@ -533,6 +533,11 @@ export const adminCopy = {
       confirmRemoveQuestion: "Hapus pertanyaan ini? Baru benar-benar hilang setelah kamu simpan.",
       confirmRemoveBanner: "Hapus banner ini? Baru benar-benar hilang setelah kamu simpan.",
     },
+    hero: {
+      title: "Desain bagian atas",
+      description: "Pilih tampilan paling atas di halaman depan. Teks kedua desain tetap tersimpan saat kamu ganti.",
+      designs: { pendulum: "Logo berayun", cards: "Kartu pesanan" },
+    },
     languages: { id: "Indonesia", en: "English" },
     up: "Naikkan {name}",
     down: "Turunkan {name}",

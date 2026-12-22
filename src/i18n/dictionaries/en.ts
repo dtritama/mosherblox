@@ -71,6 +71,10 @@ export const en: Dictionary = {
   hero: {
     headline: ["Power", "up", "your", "Roblox", "with"],
     highlight: "MOSHERBLOX",
+    question: "Searching for all your Robux needs?",
+    answer: "MOSHERBLOX",
+    pause: "Pause animation",
+    play: "Play animation",
     description:
       "Cheap Robux sent straight to your username (USN), also via Gamepass, plus Roblox Plus, gift cards and rare items for Blox Fruits, Grow a Garden, Adopt Me! and more.",
     buyRobux: "Buy Robux",

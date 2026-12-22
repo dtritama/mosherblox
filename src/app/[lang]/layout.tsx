@@ -9,7 +9,7 @@ import { Navbar } from "@/components/layout/navbar";
 import { Snowfall } from "@/components/layout/snowfall";
 import { NightDecor } from "@/components/layout/night-decor";
 import { ResumeOrder } from "@/components/orders/resume-order";
-import { THEME_SCRIPT } from "@/components/layout/theme-toggle";
+import { ThemeScript } from "@/components/layout/theme-toggle";
 import { ScrollProgress } from "@/components/layout/scroll-progress";
 import { MotionProvider } from "@/components/providers/motion-provider";
 import { SettingsProvider } from "@/components/providers/settings-provider";
@@ -91,11 +91,11 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   ]);
 
   return (
-    // suppressHydrationWarning: THEME_SCRIPT sets data-theme on <html> before React loads.
+    // suppressHydrationWarning: ThemeScript sets data-theme on <html> before React loads.
     <html lang={lang} className={poppins.variable} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         {/* Before paint: a visitor who picked dark mode never sees a white flash. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <ThemeScript />
       </head>
       {/* suppressHydrationWarning: browser extensions (e.g. ColorZilla adds `cz-shortcut-listen`) inject
           attributes into <body> before React loads. This only silences attribute mismatches on this one element. */}

@@ -274,7 +274,7 @@ Rules:
 - Highlighted heading words: `.text-highlight` = lime fill, dark ink outline, pink underline.
   **No gradient text.**
 - **Dark mode** (store and /admin, one shared choice; admin uses `ThemeButton` in its header and login): `<html data-theme="dark">`, light is the default; the
-  choice is saved in localStorage `mb.theme` and applied before paint by `THEME_SCRIPT`
+  choice is saved in localStorage `mb.theme` and applied before paint by `<ThemeScript />`
   (`components/layout/theme-toggle.tsx`, in the `[lang]` layout `<head>`). The toggle (navbar)
   grows the new theme in a circle from the button (View Transitions; instant under reduced motion).
   Dark works by **redefining the same tokens** in `globals.css` (`white`, `ink-*`, light `brand-*` /
@@ -283,7 +283,13 @@ Rules:
   `text-snow` (white text). Use `text-snow`, never `text-white`, in store components;
   `dark:` variants for the rest.
 - Primary buttons: lime background with **ink text** (`text-coal`). Radius scale: xl 12, 2xl 16, card 28, panel 32.
-- Hero: centered text, two tilted "order cards" (Send Username = main/left, Gamepass = right) that
+- **Two hero designs**, chosen by the owner in /admin/content ("Desain bagian atas", `content.hero`, default `defaultHero` in
+  `lib/site-content.ts`, live in the visual editor's preview, rendered by `sections/home-hero.tsx`). Keep both working.
+- Hero "Logo berayun" (`"pendulum"`, `sections/hero-pendulum.tsx`): the logo hangs from a long string and
+  swings; the string wipes between a question and "MOSHERBLOX" (`hero.question` / `hero.answer`, editable in
+  /admin/content), in the normal light / dark theme. The real h1 + description stand still below; under it slim
+  pills (3 on desktop, 1 below `xl`) cycle the latest real completed orders (`order-ticker.tsx`, hidden while there are none); pause button; at rest on the answer under reduced motion.
+- Hero "Kartu pesanan" (`"cards"`, `sections/hero.tsx`): centered text, two tilted "order cards" (Send Username = main/left, Gamepass = right) that
   drift. Each is a swipeable deck of the last 10 real completed orders of that method
   (`server/recent-deliveries.ts`, cached with tag `stats`: masked name, avatar, amount, finish date; no
   order ID or price): auto-swipe every 2.8 s (paused on hover / off screen / reduced motion), click or

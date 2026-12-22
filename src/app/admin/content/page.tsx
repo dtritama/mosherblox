@@ -5,7 +5,7 @@ import { Suspense } from "react";
 
 import { adminCopy } from "@/app/admin/copy";
 import { AdminShell } from "@/components/admin/admin-shell";
-import { BannerEditor, ContactEditor, FaqEditor, TextsEditor } from "@/components/admin/content-editor";
+import { BannerEditor, ContactEditor, FaqEditor, HeroEditor, TextsEditor } from "@/components/admin/content-editor";
 import { formatAdminDate } from "@/components/admin/status-badge";
 import { VisualContentEditor } from "@/components/admin/visual-content-editor";
 import { banners as builtinBanners } from "@/data/banners";
@@ -80,6 +80,7 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/content">, "sear
       {data && mode === "visual" ? (
         <VisualContentEditor
           initial={{
+            hero: data.content.hero,
             banners: data.content.banners ?? defaultBanners,
             contact: data.content.contact,
             faq: data.content.faq ?? defaultFaq,
@@ -91,6 +92,11 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/content">, "sear
       ) : data ? (
         // Staff see the content but can't change it (the server refuses too).
         <fieldset disabled={!isOwner} className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-5 disabled:opacity-60">
+          <HeroEditor
+            initial={data.content.hero}
+            edited={Boolean(data.meta.hero)}
+            changed={changedLine(data.meta, "hero")}
+          />
           <BannerEditor
             initial={data.content.banners ?? defaultBanners}
             builtinImages={builtinImages}

@@ -74,6 +74,10 @@ export const id = {
   hero: {
     headline: ["Upgrade", "Roblox-mu", "bareng"],
     highlight: "MOSHERBLOX",
+    question: "Cari semua kebutuhan Robux kamu?",
+    answer: "MOSHERBLOX",
+    pause: "Jeda animasi",
+    play: "Putar animasi",
     description:
       "Robux murah langsung ke username kamu (USN), juga via Gamepass, Roblox Plus, gift card, dan item langka untuk Blox Fruits, Grow a Garden, Adopt Me! dan lainnya.",
     buyRobux: "Beli Robux",
