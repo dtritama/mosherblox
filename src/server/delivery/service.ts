@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gt, gte, isNotNull, isNull, lt, lte, min, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, inArray, isNotNull, isNull, lt, lte, min, ne, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import type { DeliveryAgentRow, DeliveryRow } from "@/server/db/schema";
 import { orderConfig } from "@/data/orders";
@@ -12,7 +12,7 @@ import {
 import { MAX_RUNS, type DeliveryRun, type RunTimings } from "@/lib/delivery/timings";
 import { judgeReport, PAUSE_AFTER_FAILURES, MAX_ATTEMPTS, type AgentOutcome } from "@/lib/delivery/status";
 import { isSenderRefusal, largestCapacity, MIN_PART, planPart, sureCapacity } from "@/lib/delivery/senders";
-import { OrderTransitionError, transitionOrder } from "@/server/orders/service";
+import { OrderTransitionError, returnToPaid, startBotProcessing, transitionOrder } from "@/server/orders/service";
 import {
   liveSenderBalance,
   markSenderRefusal,
@@ -313,25 +313,27 @@ export async function claimJob(
 
   const job = await getDb().transaction(async (tx) => {
     const [next] = await tx
-      .select({ id: deliveries.id, amount: deliveries.amount, sentAmount: deliveries.sentAmount })
+      .select({
+        id: deliveries.id,
+        orderId: deliveries.orderId,
+        amount: deliveries.amount,
+        sentAmount: deliveries.sentAmount,
+      })
       .from(deliveries)
       .innerJoin(orders, eq(orders.id, deliveries.orderId))
       .where(
         and(
           eq(deliveries.status, "queued"),
-          // Only orders still waiting to be sent (an admin may have handled one meanwhile). A job
-          // another account was refused for, or sent a part of, is already "processing".
-          or(
-            eq(orders.status, "paid"),
-            and(eq(orders.status, "processing"), or(isNotNull(deliveries.sendingAt), gt(deliveries.sentAmount, 0))),
-          ),
+          // "processing" = the bot had it before (another try, or the next part). An admin taking an order
+          // over cancels its waiting job (transitionOrder), so those never show up here.
+          inArray(orders.status, ["paid", "processing"]),
           funds === null ? undefined : or(lte(left, funds), splitFits),
           handOff,
         ),
       )
       .orderBy(asc(deliveries.queuedAt), asc(deliveries.id))
       .limit(1)
-      .for("update", { skipLocked: true, of: deliveries });
+      .for("update", { skipLocked: true, of: [deliveries, orders] });
     if (!next) return null;
     const rest = next.amount - next.sentAmount;
     const plan = usesSenders
@@ -354,7 +356,9 @@ export async function claimJob(
       })
       .where(and(eq(deliveries.id, next.id), eq(deliveries.status, "queued")))
       .returning();
-    return claimed ? { row: claimed, sender } : null;
+    if (!claimed) return null;
+    await startBotProcessing(tx, next.orderId);
+    return { row: claimed, sender };
   });
   if (!job) return { job: null, reason: "empty" };
   const { row, sender } = job;
@@ -409,9 +413,6 @@ export async function markSending(
       return { ok: false, error: "lowBalance" };
     }
   }
-  // Another account was refused or sent a part before: the order is already "processing".
-  const resumed = job.sendingAt !== null || job.sentAmount > 0;
-
   // First the job (atomic: only one "sending" ever wins), then the order.
   const [sending] = await db
     .update(deliveries)
@@ -421,15 +422,15 @@ export async function markSending(
   if (!sending) return { ok: false, error: "notClaimed" };
 
   try {
-    if (resumed) {
-      // Locked: an admin finishing this order right now is waited for, so it can't be sent twice.
-      const [order] = await db
-        .select({ status: orders.status })
-        .from(orders)
-        .where(eq(orders.id, job.orderId))
-        .for("update");
-      if (order?.status === "processing") return { ok: true };
-    }
+    // "processing" since the claim. Locked: an admin finishing this order right now is waited for, so it
+    // can't be sent twice.
+    const [order] = await db
+      .select({ status: orders.status })
+      .from(orders)
+      .where(eq(orders.id, job.orderId))
+      .for("update");
+    if (order?.status === "processing") return { ok: true };
+    // Taken before the claim moved orders to "processing" (an update of the site in between).
     await transitionOrder(job.orderId, "processing", {
       actor: "system",
       note: "Pengiriman otomatis dimulai",
@@ -553,7 +554,12 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
     total: job.claimedAt ? Math.round((now.getTime() - job.claimedAt.getTime()) / 1000) : 0,
     steps: report.timings ?? {},
   };
+  // Nothing left the account for this order: it goes back to "Dibayar" for an admin. After a part was sent,
+  // or when that isn't sure, it stays "Diproses": nobody should send the full amount again.
+  const givenBack = sentAmount === 0 && (status === "failed" || (status === "needs_check" && job.dryRun));
   const updated = await db.transaction(async (tx) => {
+    // Order first, then its job: the same order as transitionOrder(), so the two never block each other.
+    await tx.select({ id: orders.id }).from(orders).where(eq(orders.id, job.orderId)).for("update");
     const [row] = await tx
       .update(deliveries)
       .set({
@@ -595,6 +601,7 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
       });
       if (proofFile) await attachProof(tx, job.orderId, proofFile);
     }
+    if (row && givenBack) await returnToPaid(tx, job.orderId);
     return Boolean(row);
   });
   if (!updated) {
@@ -697,11 +704,22 @@ export async function watchDeliveries(): Promise<WatchResult> {
     .set({ status: "queued", senderAccountId: null, claimedAt: null, leaseUntil: null, partAmount: null })
     .where(and(expired, lt(deliveries.attempts, MAX_ATTEMPTS)))
     .returning({ id: deliveries.id });
-  const gaveUp = await db
-    .update(deliveries)
-    .set({ status: "failed", finishedAt: now, errorCode: "TOO_MANY_ATTEMPTS" })
-    .where(and(expired, gte(deliveries.attempts, MAX_ATTEMPTS)))
-    .returning({ id: deliveries.id });
+  const gaveUp = await db.transaction(async (tx) => {
+    const rows = await tx
+      .select({ id: deliveries.id, orderId: deliveries.orderId, sentAmount: deliveries.sentAmount })
+      .from(deliveries)
+      .innerJoin(orders, eq(orders.id, deliveries.orderId))
+      .where(and(expired, gte(deliveries.attempts, MAX_ATTEMPTS)))
+      .for("update", { skipLocked: true, of: [deliveries, orders] });
+    for (const row of rows) {
+      await tx
+        .update(deliveries)
+        .set({ status: "failed", finishedAt: now, errorCode: "TOO_MANY_ATTEMPTS" })
+        .where(eq(deliveries.id, row.id));
+      if (row.sentAmount === 0) await returnToPaid(tx, row.orderId);
+    }
+    return rows;
+  });
 
   // Said "sending" but never reported back: only a person can tell whether the Robux left.
   const stuck = await db
@@ -758,6 +776,8 @@ export async function getDeliveryForNotice(deliveryId: string) {
       account: deliveries.account,
       robloxUserId: deliveries.robloxUserId,
       amount: deliveries.amount,
+      sentAmount: deliveries.sentAmount,
+      dryRun: deliveries.dryRun,
       errorCode: deliveries.errorCode,
       errorMessage: deliveries.errorMessage,
       agentName: deliveryAgents.name,

@@ -9,6 +9,9 @@ import type { OrderStatus } from "@/lib/orders/types";
  *      │          └───────────┴──► failed   (e.g. couldn't deliver → refund)
  *      ├──► failed   (cancelled by admin)
  *      └──► expired  (not paid in time)
+ *
+ * One move is not in this list, so no admin button or request can make it: processing ──► paid, when the
+ * delivery bot gives an order back without having sent anything (returnToPaid() in server/orders/service.ts).
  */
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   pending: ["paid", "failed", "expired"],

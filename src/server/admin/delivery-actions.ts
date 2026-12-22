@@ -20,7 +20,7 @@ import { refreshSender, spendSenderBalance } from "@/server/delivery/senders";
 import { lookupRobloxUser } from "@/server/roblox/users";
 import { queueDeliveries } from "@/server/delivery/service";
 import { notifyTeam } from "@/server/jobs/queue";
-import { OrderTransitionError, transitionOrder } from "@/server/orders/service";
+import { OrderTransitionError, returnToPaid, transitionOrder } from "@/server/orders/service";
 import { STATS_TAG } from "@/server/stats";
 
 /**
@@ -351,8 +351,6 @@ export async function retryDeliveryAction(id: string, checked: boolean): Promise
         errorCode: null,
         errorMessage: null,
         updatedBy: adminId,
-        // A job that reached Send is "processing"; the claim then takes it as a resumed one.
-        ...(order.status === "processing" && !job.sendingAt ? { sendingAt: new Date() } : {}),
       })
       .where(and(eq(deliveries.id, id), inArray(deliveries.status, ["failed", "needs_check"])))
       .returning({ id: deliveries.id });
@@ -448,12 +446,26 @@ export async function markDeliverySentAction(id: string): Promise<DeliveryAction
 export async function cancelDeliveryAction(id: string): Promise<DeliveryActionState> {
   return run(false, async (adminId) => {
     if (!UUID.test(String(id))) return { error: "invalid" };
-    const updated = await getDb()
-      .update(deliveries)
-      .set({ status: "cancelled", finishedAt: new Date(), updatedBy: adminId, errorCode: "CANCELLED_BY_ADMIN" })
-      .where(and(eq(deliveries.id, id), inArray(deliveries.status, ["queued", "failed", "needs_check"])))
-      .returning({ id: deliveries.id });
-    return updated.length ? { ok: true } : { error: "notAllowed" };
+    const cancelled = await getDb().transaction(async (tx) => {
+      // Order first, then its job (as in transitionOrder).
+      const [job] = await tx.select({ orderId: deliveries.orderId }).from(deliveries).where(eq(deliveries.id, id));
+      if (!job) return false;
+      await tx
+        .select({ id: schema.orders.id })
+        .from(schema.orders)
+        .where(eq(schema.orders.id, job.orderId))
+        .for("update");
+      const [before] = await tx.select().from(deliveries).where(eq(deliveries.id, id)).for("update");
+      if (!before || !["queued", "failed", "needs_check"].includes(before.status)) return false;
+      await tx
+        .update(deliveries)
+        .set({ status: "cancelled", finishedAt: new Date(), updatedBy: adminId, errorCode: "CANCELLED_BY_ADMIN" })
+        .where(eq(deliveries.id, id));
+      // Waiting for another try with nothing sent: the order waits for an admin again.
+      if (before.status === "queued" && before.sentAmount === 0) await returnToPaid(tx, job.orderId);
+      return true;
+    });
+    return cancelled ? { ok: true } : { error: "notAllowed" };
   });
 }
 

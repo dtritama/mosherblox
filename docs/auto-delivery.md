@@ -27,7 +27,7 @@ reused: its Discord store, the drawn "proof" image (not a real record), the auto
    `FOR UPDATE SKIP LOCKED`: two agents never get the same job. Lease: 5 minutes (`LEASE_SECONDS`). The job names the
    account to send from (`sender`); the agent switches to it in the Roblox app first.
 3. Right before the final Send the agent calls **sending**. From here the job is never sent again
-   automatically. The order moves paid → processing (actor `system`).
+   automatically. The order is already "processing" since the claim.
 4. The agent reports the result with a screenshot:
    - **sent** + screenshot (+ balance dropped by exactly the amount, when readable) → screenshot added
      to `orders.delivery_proofs`, order → completed (stock, stats, Discord vouch as usual).
@@ -47,6 +47,11 @@ reused: its Discord store, the drawn "proof" image (not a real record), the auto
    5 minutes → `needs_check`; backlog ping (jobs waiting 10+ min or no agent online, max every 30 min).
    Paid orders that never reached the queue (paid 2–60 min ago, and after the switches were last
    saved) are queued now (`queueMissed()`).
+
+Order status: claim → `processing`; everything sent → `completed`; job `failed` or a finished test run with
+nothing sent → back to `paid` (`returnToPaid()`, keeps `paid_at`), and a ping in `DISCORD_DELIVERY_WEBHOOK_URL`
+(empty = team channel). Between two tries it stays `processing`. It also stays `processing` when Robux may have
+left (`needs_check` after Send) or a part was sent, so nobody sends the full amount again; the ping says what to do.
 
 Safety rules: an admin handling the order by hand (processing / completed / failed) cancels jobs not
 yet at Send (`transitionOrder`). An agent that fails 3 jobs in a row pauses itself (team ping); its

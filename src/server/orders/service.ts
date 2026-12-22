@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, lt, lte, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, lte, notExists, or, sql } from "drizzle-orm";
 import { getPaymentMethod } from "@/data/payments";
 import { orderConfig } from "@/data/orders";
 import { getDb, schema } from "@/server/db";
@@ -331,12 +331,21 @@ export async function transitionOrder(
           and(eq(schema.settings.key, SETTING_KEYS.robuxStock), sql`jsonb_typeof(${schema.settings.value}) = 'number'`),
         );
     }
-    // An admin handling the order by hand stops the delivery bot for it (jobs not yet at Send).
+    // An admin handling the order by hand stops the delivery bot for it: jobs not yet at Send, and ones the
+    // bot gave back (failed, test run), so nobody can start those again after it was sent by hand.
     if (by.actor === "admin" && (to === "processing" || to === "completed" || to === "failed")) {
       await tx
         .update(schema.deliveries)
         .set({ status: "cancelled", finishedAt: now, errorCode: "HANDLED_BY_ADMIN", updatedBy: by.adminId ?? null })
-        .where(and(eq(schema.deliveries.orderId, orderId), inArray(schema.deliveries.status, ["queued", "claimed"])));
+        .where(
+          and(
+            eq(schema.deliveries.orderId, orderId),
+            or(
+              inArray(schema.deliveries.status, ["queued", "claimed", "failed"]),
+              and(eq(schema.deliveries.status, "needs_check"), eq(schema.deliveries.dryRun, true)),
+            ),
+          ),
+        );
     }
     await tx.insert(orderEvents).values({
       orderId,
@@ -354,6 +363,36 @@ export async function transitionOrder(
     await wipeOrderLogin(orderId).catch((error: unknown) => console.error("[orders] login wipe failed", orderId, error));
   }
   return toOrder(row, payment);
+}
+
+/** The delivery bot takes a paid order: "Diproses". The caller holds the order row locked (`tx`). */
+export async function startBotProcessing(tx: Pick<Db, "update" | "insert">, orderId: string): Promise<boolean> {
+  return botMove(tx, orderId, "paid", "processing", "Bot mengambil pesanan ini");
+}
+
+/**
+ * The delivery bot gives up and nothing was sent: back to "Dibayar", so an admin sees it waiting. Keeps
+ * the original `paid_at` (revenue date). False = the order moved on meanwhile.
+ */
+export async function returnToPaid(tx: Pick<Db, "update" | "insert">, orderId: string): Promise<boolean> {
+  return botMove(tx, orderId, "processing", "paid", "Bot tidak berhasil mengirim, perlu diproses admin");
+}
+
+async function botMove(
+  tx: Pick<Db, "update" | "insert">,
+  orderId: string,
+  from: OrderStatus,
+  to: OrderStatus,
+  note: string,
+) {
+  const [row] = await tx
+    .update(orders)
+    .set({ status: to })
+    .where(and(eq(orders.id, orderId), eq(orders.status, from)))
+    .returning({ id: orders.id });
+  if (!row) return false;
+  await tx.insert(orderEvents).values({ orderId, fromStatus: from, toStatus: to, actor: "system", note });
+  return true;
 }
 
 /**

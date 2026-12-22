@@ -239,9 +239,10 @@ Rules:
 - **Automatic Robux delivery** (branch `feat/auto-delivery`, plan + agent API in `docs/auto-delivery.md`): an admin
   marking a Send Username order paid queues a `deliveries` job (`server/delivery/service.ts`, switches in `settings`
   `delivery.config`, default off + dry run). Delivery agents (phones, `delivery_agents`, token hash only) call
-  `/api/agent/*`: claim (SKIP LOCKED, balance-aware) → "sending" (order → processing; never re-sent automatically
+  `/api/agent/*`: claim (SKIP LOCKED, balance-aware; order → processing) → "sending" (never re-sent automatically
   after this) → result with screenshot; only a proven send completes the order (screenshot = bukti pengiriman).
-  Unclear / refused → `needs_check` / `failed` + team ping. An admin handling the order by hand cancels jobs not yet
+  Unclear / refused → `needs_check` / `failed` + ping to `DISCORD_DELIVERY_WEBHOOK_URL` (empty = team channel); failed
+  with nothing sent → order back to paid (`returnToPaid()`, the only processing → paid move). An admin handling the order by hand cancels jobs not yet
   at Send (`transitionOrder`). Worker `delivery.watch`: leases, stuck sends, backlog, sender cookie checks. Rules:
   `lib/delivery/status.ts`. **Admin → Auto-kirim** (`/admin/delivery`, owner edits, staff handle problem jobs): switches,
   phones, **sender accounts** (`sender_accounts`: limits 5.000/day (reset 07:05 WIB) + 10.000/30 days, optional `.ROBLOSECURITY` cookie

@@ -37,9 +37,16 @@ export interface OrderSummary {
 
 const WEBHOOK = /^https:\/\/(?:canary\.|ptb\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/;
 
-/** Team channel by default; `DISCORD_VOUCH_WEBHOOK_URL` = the public "pesanan selesai" channel. */
+/**
+ * Team channel by default; `DISCORD_VOUCH_WEBHOOK_URL` = the public "pesanan selesai" channel,
+ * `DISCORD_DELIVERY_WEBHOOK_URL` = orders the delivery bot couldn't finish.
+ */
 export function discordWebhookUrl(
-  name: "DISCORD_WEBHOOK_URL" | "DISCORD_VOUCH_WEBHOOK_URL" | "DISCORD_REVIEWS_WEBHOOK_URL" = "DISCORD_WEBHOOK_URL",
+  name:
+    | "DISCORD_WEBHOOK_URL"
+    | "DISCORD_VOUCH_WEBHOOK_URL"
+    | "DISCORD_REVIEWS_WEBHOOK_URL"
+    | "DISCORD_DELIVERY_WEBHOOK_URL" = "DISCORD_WEBHOOK_URL",
 ): string | null {
   const url = process.env[name]?.trim();
   if (!url) return null;
@@ -276,6 +283,9 @@ export interface DeliveryNotice {
   account: string;
   robloxUserId: number;
   amount: number;
+  /** Robux that already arrived (an order can go out in parts). */
+  sentAmount: number;
+  dryRun: boolean;
   errorCode: string | null;
   errorMessage: string | null;
   agentName: string | null;
@@ -298,29 +308,38 @@ export function deliveryProblemMessage(
   avatarUrl: string | null = null,
   mentions: Mentions = mentionTargets(),
 ) {
-  const sentMaybe =
-    delivery.errorCode === "UNCLEAR" ||
-    delivery.errorCode === "STUCK_SENDING" ||
-    delivery.errorCode === "BALANCE_MISMATCH";
+  const test = delivery.errorCode === "DRY_RUN";
+  // After Send without proof: only the sender's history tells whether the Robux left.
+  const sentMaybe = delivery.status === "needs_check" && !delivery.dryRun;
+  const n = (robux: number) => formatNumber(robux, "id");
+  const next = sentMaybe
+    ? "**Jangan kirim ulang** sebelum cek riwayat transaksi akun pengirim: Robux mungkin sudah terkirim."
+    : delivery.sentAmount > 0
+      ? `**Kirim sisanya saja: ${n(delivery.amount - delivery.sentAmount)} Robux.** ${n(delivery.sentAmount)} Robux sudah sampai ke pembeli.`
+      : test
+        ? "Tidak ada Robux yang keluar. Status pesanan kembali ke **Dibayar**."
+        : "Tidak ada Robux yang keluar. Status pesanan kembali ke **Dibayar**, tolong proses manual.";
   return {
     username: "MOSHERBLOX",
     content: [
       ...mentions.roles.map((id) => `<@&${id}>`),
       ...mentions.users.map((id) => `<@${id}>`),
-      `Pengiriman otomatis perlu dicek: \`${delivery.orderId}\``,
+      test
+        ? `Uji coba bot selesai: \`${delivery.orderId}\``
+        : sentMaybe
+          ? `Pengiriman bot perlu dicek: \`${delivery.orderId}\``
+          : `Bot gagal kirim, tolong diproses admin: \`${delivery.orderId}\``,
     ].join(" "),
     allowed_mentions: { parse: [], roles: mentions.roles, users: mentions.users },
     embeds: [
       {
-        author: { name: delivery.errorCode === "DRY_RUN" ? "Uji coba pengiriman" : "Cek manual" },
+        author: { name: test ? "Uji coba pengiriman" : sentMaybe ? "Cek dulu" : "Proses manual" },
         title: `${formatNumber(delivery.amount, "id")} Robux untuk @${delivery.account}`,
         url: adminUrl(delivery.orderId),
         description: [
           DELIVERY_PROBLEMS[delivery.errorCode ?? ""] ?? "Pengiriman otomatis tidak selesai.",
           delivery.errorMessage ? `> ${md(delivery.errorMessage)}` : null,
-          sentMaybe
-            ? "**Jangan kirim ulang** sebelum cek riwayat transaksi akun pengirim: Robux mungkin sudah terkirim."
-            : null,
+          next,
         ]
           .filter(Boolean)
           .join("\n"),

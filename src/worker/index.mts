@@ -107,6 +107,8 @@ const webhook = discordWebhookUrl();
 const vouchWebhook = discordWebhookUrl("DISCORD_VOUCH_WEBHOOK_URL");
 if (!webhook) log("DISCORD_WEBHOOK_URL not set: team notifications are skipped");
 const reviewsWebhook = discordWebhookUrl("DISCORD_REVIEWS_WEBHOOK_URL");
+// Orders the bot couldn't finish; without their own channel they go to the team channel.
+const deliveryWebhook = discordWebhookUrl("DISCORD_DELIVERY_WEBHOOK_URL") ?? webhook;
 if (!vouchWebhook) log("DISCORD_VOUCH_WEBHOOK_URL not set: completed orders are not posted");
 if (!reviewsWebhook) log("DISCORD_REVIEWS_WEBHOOK_URL not set: approved reviews are not posted");
 
@@ -123,10 +125,11 @@ await boss.work<NotifyJob>(QUEUES.notify, async ([job]) => {
   }
   // Automatic delivery: team channel only.
   if (job.data.kind === "deliveryProblem") {
-    if (!webhook) return;
+    if (!deliveryWebhook) return;
     const delivery = await getDeliveryForNotice(job.data.deliveryId);
-    if (!delivery) return;
-    await postToDiscord(webhook, deliveryProblemMessage(delivery, await avatarFor(delivery.robloxUserId)));
+    // An admin already handled it.
+    if (delivery?.status !== "failed" && delivery?.status !== "needs_check") return;
+    await postToDiscord(deliveryWebhook, deliveryProblemMessage(delivery, await avatarFor(delivery.robloxUserId)));
     return log(`notified Discord: delivery problem ${delivery.orderId}`);
   }
   if (job.data.kind === "agentPaused") {
