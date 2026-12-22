@@ -75,6 +75,12 @@ test("a send with the wrong balance drop or no screenshot goes to an admin", () 
   assert.equal(report("sending", "sent", { hasScreenshot: false })?.code, "NO_SCREENSHOT");
 });
 
+test("a buyer at their limit goes to an admin, but never counts against the phone", () => {
+  const buyer = report("sending", "refused", { code: "RECIPIENT_LIMIT", balanceBefore: 5000, balanceAfter: 5000 });
+  assert.deepEqual(buyer, { status: "failed", code: "REFUSED", countsAsFailure: false });
+  assert.equal(report("sending", "refused", { code: "OTHER" })?.countsAsFailure, true);
+});
+
 test("refused and unclear after Send", () => {
   assert.equal(report("sending", "refused")?.status, "failed");
   assert.equal(report("sending", "unclear")?.status, "needs_check");

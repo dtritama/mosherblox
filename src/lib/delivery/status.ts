@@ -143,7 +143,8 @@ export function judgeReport(input: {
       return {
         status: "failed",
         code: "REFUSED",
-        countsAsFailure: !isSenderRefusal(code),
+        // The buyer's or the sender's limit says nothing about the phone: it must not pause for it.
+        countsAsFailure: !isSenderRefusal(code) && code !== "RECIPIENT_LIMIT",
         ...(isSenderRefusal(code) ? { senderRefusal: code } : {}),
       };
     }

@@ -54,7 +54,7 @@ nothing sent → back to `paid` (`returnToPaid()`, keeps `paid_at`), and a ping 
 left (`needs_check` after Send) or a part was sent, so nobody sends the full amount again; the ping says what to do.
 
 Safety rules: an admin handling the order by hand (processing / completed / failed) cancels jobs not
-yet at Send (`transitionOrder`). An agent that fails 3 jobs in a row pauses itself (team ping); its
+yet at Send (`transitionOrder`). An agent that fails 3 jobs in a row pauses itself (team ping; a buyer's or sender's Roblox limit doesn't count); its
 jobs go to other agents. Agents only receive Roblox user ID, username and amount.
 
 Statuses: `queued → claimed → sending → sent`, plus `failed`, `needs_check`, `cancelled`
