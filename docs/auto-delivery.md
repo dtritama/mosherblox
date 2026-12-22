@@ -24,7 +24,7 @@ reused: its Discord store, the drawn "proof" image (not a real record), the auto
    (`queueDeliveries`): Send Username, Roblox user ID known, not a pre-order, amount ≤ the maximum.
 2. An agent claims the oldest job one of its sender accounts can pay for (see **Sender accounts**
    below; a phone without sender accounts uses its reported balance). Locked with
-   `FOR UPDATE SKIP LOCKED`: two agents never get the same job. Lease: 2 minutes. The job names the
+   `FOR UPDATE SKIP LOCKED`: two agents never get the same job. Lease: 5 minutes (`LEASE_SECONDS`). The job names the
    account to send from (`sender`); the agent switches to it in the Roblox app first.
 3. Right before the final Send the agent calls **sending**. From here the job is never sent again
    automatically. The order moves paid → processing (actor `system`).
@@ -36,10 +36,17 @@ reused: its Discord store, the drawn "proof" image (not a real record), the auto
      account rests until 07:05 WIB (limit) or gets its real balance; not an agent failure; team ping (no tag).
    - **refused** otherwise (Roblox said no, nothing sent) → `failed`, team ping.
    - **unclear**, balance mismatch, no screenshot → `needs_check` ("Cek manual"), team ping.
-   - **aborted** before Send → back in the queue (max 3 attempts, then `failed`).
+   - **aborted** before Send → back in the queue (max 3 attempts, then `failed`). The other online phones
+     get it first for 2 minutes (`HAND_OFF_SECONDS`; the waiting job keeps the last phone's `agent_id`),
+     then the same phone may try again. Same after an expired lease.
+   - **aborted** with `NOT_CLEARED` while `sending`: our ok never arrived, so Send wasn't tapped → queue.
+   - A report that comes after the job was flagged `STUCK_SENDING` still counts until an admin decides.
+     The phone keeps a result it couldn't deliver and takes no new job before it is in (max 1 hour).
    - **dryRun** (dry-run mode: stopped before Send) → `needs_check` with the screenshot.
 5. Worker every minute (`delivery.watch`): expired leases back to the queue; `sending` for more than
    5 minutes → `needs_check`; backlog ping (jobs waiting 10+ min or no agent online, max every 30 min).
+   Paid orders that never reached the queue (paid 2–60 min ago, and after the switches were last
+   saved) are queued now (`queueMissed()`).
 
 Safety rules: an admin handling the order by hand (processing / completed / failed) cancels jobs not
 yet at Send (`transitionOrder`). An agent that fails 3 jobs in a row pauses itself (team ping); its
@@ -73,9 +80,14 @@ the proven sender refusal above.
   letters: themed fonts make "a" look like "o" (`foldText`). Accounts with the "Signed out" label, or
   that refused a switch in the last 10 minutes, are reported
   in the heartbeat → `sender_accounts.signed_out_at`, skipped, and shown as "HP belum bisa ganti ke akun ini".
+- **Opening Send Robux:** since script 1.13 with one link (`roblox://navigation/currency_transfer?…`, the
+  same as the admin's button, `lib/roblox-links.ts`): user ID and amount filled in, no profile or "..." menu.
+  If the form doesn't open in 15 s the script goes through the buyer's profile as before; after two misses
+  in a row it skips the link for an hour. The confirm screen check (buyer + amount) is the same either way.
+  The result note says "Dibuka lewat link langsung" or "Dibuka lewat profil" (dry runs). Off: `OPEN_SEND_DIRECTLY: false`.
 - **Screens are read by text, not colour** (accounts can have a themed Roblox: green buttons, other
   font). Roblox opens the number keyboard by itself, which pushes the sheet up; the script only types
-  when it sees that layout (key positions: Redfinger 720x1280, `KEYPAD_COLS` / `KEYPAD_ROWS`), checks the number on screen before Next, and proves the logged-in account again before a job
+  when it sees that layout (`KEYPADS`: two Redfinger models, both 720x1280, told apart by the height of Next; another keyboard is worked out from the digits read on it), checks the number on screen before Next (no keyboard on that phone: since 1.14 it puts the amount into Roblox's text field and does the same check), and proves the logged-in account again before a job
   when the last proof is older than a minute (someone may have switched by hand).
 - If the balance read right before Send is lower than the job, the server answers `lowBalance`:
   nothing is sent and the job is planned again.

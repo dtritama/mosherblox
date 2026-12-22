@@ -91,6 +91,10 @@ test("reports that don't fit the job are refused", () => {
   assert.equal(report("queued", "sent"), null);
   assert.equal(report("sent", "sent"), null);
   assert.equal(report("sending", "aborted"), null);
+  // The phone never got our "ok", so it did not tap Send: safe to try again (but not forever).
+  assert.equal(report("sending", "aborted", { code: "NOT_CLEARED" })?.status, "queued");
+  assert.equal(report("sending", "aborted", { code: "NOT_CLEARED", attempts: MAX_ATTEMPTS })?.status, "failed");
+  assert.equal(report("sending", "aborted", { code: "AGENT_ERROR" }), null);
 });
 
 test("dry run ends with an admin", () => {

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, gt, gte, isNotNull, isNull, lt, lte, min, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, gte, isNotNull, isNull, lt, lte, min, ne, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/server/db";
 import type { DeliveryAgentRow, DeliveryRow } from "@/server/db/schema";
 import { orderConfig } from "@/data/orders";
@@ -41,6 +41,14 @@ const { deliveries, deliveryAgents, deliveryParts, orders, senderAccounts } = sc
 export const LEASE_SECONDS = 300;
 /** A job still `sending` after this long goes to an admin ("Cek manual"). Never sent again by itself. */
 export const SENDING_TIMEOUT_MINUTES = 5;
+/**
+ * After a try that failed before Send (or a phone that went silent), the other phones get this long to take
+ * the job; only then may the same phone try again. So one broken phone can't use up all its tries.
+ */
+export const HAND_OFF_SECONDS = 120;
+/** Paid orders that never reached the queue (e.g. a restart right after "paid") are picked up in this window. */
+const MISSED_FROM_MINUTES = 2;
+const MISSED_UNTIL_MINUTES = 60;
 /** An agent counts as online when it checked in within this time. */
 export const AGENT_ONLINE_SECONDS = 180;
 
@@ -144,6 +152,45 @@ export async function queueDeliveries(
   return results;
 }
 
+/**
+ * Paid orders the bot should have but that never got a job: queueing runs after the admin's click, so a
+ * restart or database hiccup at that moment would lose it. Only orders paid since the switches were last
+ * saved (auto-send was on all that time): never ones an admin may be sending by hand while it was off.
+ */
+async function queueMissed(now: Date): Promise<string[]> {
+  const db = getDb();
+  const [row] = await db
+    .select({ value: schema.settings.value, updatedAt: schema.settings.updatedAt })
+    .from(schema.settings)
+    .where(eq(schema.settings.key, DELIVERY_CONFIG_KEY))
+    .limit(1);
+  const config = parseDeliveryConfig(row?.value);
+  if (!row || !config.enabled) return [];
+  const windowStart = new Date(now.getTime() - MISSED_UNTIL_MINUTES * 60_000);
+  const missed = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .leftJoin(deliveries, eq(deliveries.orderId, orders.id))
+    .where(
+      and(
+        isNull(deliveries.id),
+        eq(orders.status, "paid"),
+        eq(orders.kind, "robux"),
+        eq(orders.robuxMethod, "send-username"),
+        isNotNull(orders.robloxUserId),
+        eq(orders.isPreorder, false),
+        lte(orders.robuxAmount, config.maxAmount),
+        gt(orders.paidAt, row.updatedAt > windowStart ? row.updatedAt : windowStart),
+        lt(orders.paidAt, new Date(now.getTime() - MISSED_FROM_MINUTES * 60_000)),
+      ),
+    )
+    .orderBy(asc(orders.paidAt))
+    .limit(50);
+  if (missed.length === 0) return [];
+  const results = await queueDeliveries(missed.map((order) => order.id));
+  return results.filter((result) => result.queued).map((result) => result.orderId);
+}
+
 // ---------------------------------------------------------------------------------------------
 // Agent side: heartbeat, claim, "sending now", result
 // ---------------------------------------------------------------------------------------------
@@ -187,6 +234,24 @@ export interface AgentJob {
    * logged in on another one. null = no sender accounts set up for this agent: use the current one.
    */
   sender: { id: string; username: string } | null;
+}
+
+/** Is another phone, with a sender account, online to take over? */
+async function otherPhoneOnline(agentId: string, now: Date): Promise<boolean> {
+  const [other] = await getDb()
+    .select({ id: deliveryAgents.id })
+    .from(deliveryAgents)
+    .innerJoin(senderAccounts, and(eq(senderAccounts.agentId, deliveryAgents.id), eq(senderAccounts.enabled, true)))
+    .where(
+      and(
+        ne(deliveryAgents.id, agentId),
+        eq(deliveryAgents.enabled, true),
+        isNull(deliveryAgents.pausedAt),
+        gte(deliveryAgents.lastSeenAt, new Date(now.getTime() - AGENT_ONLINE_SECONDS * 1000)),
+      ),
+    )
+    .limit(1);
+  return Boolean(other);
 }
 
 export type ClaimResult = { job: AgentJob | null; reason?: "off" | "paused" | "empty" | "noSender" };
@@ -237,6 +302,15 @@ export async function claimJob(
         and(gte(left, 2 * MIN_PART), or(lte(left, room), gt(deliveries.sentAmount, 0)))
       : undefined;
 
+  // A waiting job still names the phone that gave it up last: the others go first for a while.
+  const handOff = (await otherPhoneOnline(agent.id, now))
+    ? or(
+        isNull(deliveries.agentId),
+        ne(deliveries.agentId, agent.id),
+        lt(deliveries.updatedAt, new Date(now.getTime() - HAND_OFF_SECONDS * 1000)),
+      )
+    : undefined;
+
   const job = await getDb().transaction(async (tx) => {
     const [next] = await tx
       .select({ id: deliveries.id, amount: deliveries.amount, sentAmount: deliveries.sentAmount })
@@ -252,6 +326,7 @@ export async function claimJob(
             and(eq(orders.status, "processing"), or(isNotNull(deliveries.sendingAt), gt(deliveries.sentAmount, 0))),
           ),
           funds === null ? undefined : or(lte(left, funds), splitFits),
+          handOff,
         ),
       )
       .orderBy(asc(deliveries.queuedAt), asc(deliveries.id))
@@ -345,8 +420,16 @@ export async function markSending(
     .returning({ id: deliveries.id });
   if (!sending) return { ok: false, error: "notClaimed" };
 
-  if (resumed) return { ok: true };
   try {
+    if (resumed) {
+      // Locked: an admin finishing this order right now is waited for, so it can't be sent twice.
+      const [order] = await db
+        .select({ status: orders.status })
+        .from(orders)
+        .where(eq(orders.id, job.orderId))
+        .for("update");
+      if (order?.status === "processing") return { ok: true };
+    }
     await transitionOrder(job.orderId, "processing", {
       actor: "system",
       note: "Pengiriman otomatis dimulai",
@@ -354,12 +437,19 @@ export async function markSending(
     });
     return { ok: true };
   } catch (error) {
-    // The order moved on meanwhile: Send was not tapped yet (we haven't answered), so stop safely.
+    // Send was not tapped yet (we haven't answered "ok"). A database problem: the phone gives the job
+    // back and it is tried again. The order moved on meanwhile: stop.
+    if (!(error instanceof OrderTransitionError)) {
+      await db
+        .update(deliveries)
+        .set({ status: "claimed", leaseUntil: new Date() })
+        .where(and(eq(deliveries.id, jobId), eq(deliveries.status, "sending")));
+      throw error;
+    }
     await db
       .update(deliveries)
       .set({ status: "cancelled", finishedAt: new Date(), errorCode: "ORDER_CHANGED" })
       .where(eq(deliveries.id, jobId));
-    if (!(error instanceof OrderTransitionError)) throw error;
     return { ok: false, error: "cancelled" };
   }
 }
@@ -396,8 +486,12 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
   const db = getDb();
   const [job] = await db.select().from(deliveries).where(eq(deliveries.id, jobId)).limit(1);
   if (!job || job.agentId !== agent.id) return { ok: false, error: "notFound" };
+  // The phone was offline after Send and reports only now, before an admin decided: its proof still counts.
+  const late = job.status === "needs_check" && job.errorCode === "STUCK_SENDING";
   // Already decided (e.g. the agent sent its report twice after a network error): same answer again.
-  if (job.status !== "claimed" && job.status !== "sending") {
+  if (job.status !== "claimed" && job.status !== "sending" && !late) {
+    // The first report may have stopped halfway: recorded as sent, but the order not completed yet.
+    const completed = job.status === "sent" && (await completeDeliveredOrder(job.orderId));
     return {
       ok: true,
       orderId: job.orderId,
@@ -405,7 +499,7 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
       senderRefused: null,
       problem: false,
       agentPaused: false,
-      completed: false,
+      completed,
     };
   }
 
@@ -414,7 +508,7 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
   // Refused for the sender's limit / balance: an unchanged balance lets another account take over.
   if (
     balanceAfter === null &&
-    job.status === "sending" &&
+    job.status !== "claimed" &&
     job.senderAccountId &&
     report.outcome === "refused" &&
     isSenderRefusal(report.code)
@@ -422,7 +516,7 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
     balanceAfter = await liveSenderBalance(job.senderAccountId);
   }
   const verdict = judgeReport({
-    from: job.status,
+    from: late ? "sending" : job.status,
     outcome: report.outcome,
     dryRun: job.dryRun,
     attempts: job.attempts,
@@ -475,9 +569,16 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
           500,
         ),
         ...(shotFile ? { screenshot: shotFile } : {}),
-        // Back in the queue: free for any agent and account (a refused account is skipped from now on).
+        // Back in the queue: free for any account (a refused one is skipped from now on). After a failed
+        // try agentId stays, so the other phones go first (HAND_OFF_SECONDS).
         ...(requeued
-          ? { agentId: null, senderAccountId: null, claimedAt: null, leaseUntil: null, partAmount: null }
+          ? {
+              ...(verdict.countsAsFailure ? {} : { agentId: null }),
+              senderAccountId: null,
+              claimedAt: null,
+              leaseUntil: null,
+              partAmount: null,
+            }
           : {}),
         // The next part starts clean: it has not reached Send yet.
         ...(partial ? { sendingAt: null, attempts: 0, balanceBefore: null, errorMessage: null } : {}),
@@ -492,6 +593,7 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
         amount: partAmount,
         sentAt: job.sendingAt ?? now,
       });
+      if (proofFile) await attachProof(tx, job.orderId, proofFile);
     }
     return Boolean(row);
   });
@@ -525,7 +627,6 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
   }
 
   let completed = false;
-  if (proofFile) await attachProof(job.orderId, proofFile);
   if (status === "sent") completed = await completeDeliveredOrder(job.orderId);
   return {
     ok: true,
@@ -541,8 +642,8 @@ export async function reportResult(agent: DeliveryAgentRow, jobId: string, repor
 const clip = (value: string | null | undefined, max: number) => (value ? value.slice(0, max) : null);
 
 /** A proven send's screenshot becomes the buyer's "bukti pengiriman" (one per part). */
-async function attachProof(orderId: string, proofFile: string) {
-  await getDb()
+async function attachProof(tx: Pick<ReturnType<typeof getDb>, "update">, orderId: string, proofFile: string) {
+  await tx
     .update(orders)
     .set({
       deliveryProofs: sql`array_append(${orders.deliveryProofs}, ${proofFile})`,
@@ -574,6 +675,8 @@ async function completeDeliveredOrder(orderId: string): Promise<boolean> {
 
 export interface WatchResult {
   requeued: number;
+  /** Paid orders that had not reached the queue and were added now. */
+  missed: string[];
   /** Jobs that go to an admin now (gave up too often, or stuck while sending). */
   problems: string[];
   waiting: number;
@@ -590,14 +693,8 @@ export async function watchDeliveries(): Promise<WatchResult> {
   const expired = and(eq(deliveries.status, "claimed"), lt(deliveries.leaseUntil, now));
   const requeued = await db
     .update(deliveries)
-    .set({
-      status: "queued",
-      agentId: null,
-      senderAccountId: null,
-      claimedAt: null,
-      leaseUntil: null,
-      partAmount: null,
-    })
+    // agentId stays: the other phones go first.
+    .set({ status: "queued", senderAccountId: null, claimedAt: null, leaseUntil: null, partAmount: null })
     .where(and(expired, lt(deliveries.attempts, MAX_ATTEMPTS)))
     .returning({ id: deliveries.id });
   const gaveUp = await db
@@ -618,6 +715,8 @@ export async function watchDeliveries(): Promise<WatchResult> {
     )
     .returning({ id: deliveries.id });
 
+  const missed = await queueMissed(now);
+
   const [[backlog], [online]] = await Promise.all([
     db
       .select({ waiting: count(), oldest: min(deliveries.queuedAt) })
@@ -637,6 +736,7 @@ export async function watchDeliveries(): Promise<WatchResult> {
   const oldest = backlog?.oldest ? new Date(backlog.oldest) : null;
   return {
     requeued: requeued.length,
+    missed,
     problems: [...gaveUp, ...stuck].map((row) => row.id),
     waiting: backlog?.waiting ?? 0,
     oldestWaitingMinutes: oldest ? Math.floor((now.getTime() - oldest.getTime()) / 60_000) : 0,

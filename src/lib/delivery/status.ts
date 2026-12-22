@@ -10,9 +10,10 @@
  *    before Send) └──► cancelled               (an admin handled the order another way)
  *
  * The one rule that matters most: once a job is `sending`, it never goes back to `queued` by
- * itself — with one exception that is provably safe: Roblox refused because of the *sender account*
+ * itself — with two exceptions that are provably safe. 1: Roblox refused because of the *sender account*
  * (its send limit or balance) and the balance did not move. Then nothing left the account and another
- * sender account takes the job (the switcher, lib/delivery/senders.ts). Anything else needs an admin.
+ * sender account takes the job (the switcher, lib/delivery/senders.ts). 2: the phone reports NOT_CLEARED:
+ * our "ok" didn't arrive, and without it Send is never tapped. Anything else needs an admin.
  */
 import { isSenderRefusal } from "./senders";
 
@@ -126,6 +127,12 @@ export function judgeReport(input: {
     return null;
   }
   if (from === "sending") {
+    // Our "ok" for Send never reached the phone, so it did not tap (it only taps after a clear ok).
+    if (outcome === "aborted" && input.code === "NOT_CLEARED") {
+      return input.attempts >= MAX_ATTEMPTS
+        ? { status: "failed", code: "TOO_MANY_ATTEMPTS", countsAsFailure: true }
+        : { status: "queued", countsAsFailure: true };
+    }
     if (outcome === "refused") {
       const { balanceBefore, balanceAfter, code } = input;
       // Sender's own limit / balance, and provably nothing sent: another account takes it.

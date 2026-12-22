@@ -800,7 +800,7 @@ export const adminCopy = {
       title: "Catatan waktu",
       steps: {
         account: "cek/ganti akun",
-        profile: "buka profil",
+        profile: "buka form kirim",
         amount: "isi jumlah",
         confirm: "cek konfirmasi",
         send: "kirim",

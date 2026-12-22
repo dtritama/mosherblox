@@ -82,6 +82,7 @@ await boss.work(QUEUES.watchDeliveries, async () => {
   }
   const watch = await watchDeliveries();
   if (watch.requeued > 0) log(`delivery: ${watch.requeued} job(s) back in the queue (lease over)`);
+  if (watch.missed.length > 0) log(`delivery: queued ${watch.missed.join(", ")} (paid, but not in the queue yet)`);
   for (const deliveryId of watch.problems) {
     log(`delivery: ${deliveryId} needs an admin`);
     await boss.send(QUEUES.notify, { kind: "deliveryProblem", deliveryId } satisfies NotifyJob);
