@@ -3,8 +3,10 @@
 import {
   Ban,
   Check,
+  ChevronDown,
   CircleCheck,
   Copy,
+  FolderPlus,
   Image as ImageIcon,
   KeyRound,
   Loader2,
@@ -28,9 +30,15 @@ import { SubmitError } from "@/components/checkout/submit-error";
 import { Button } from "@/components/ui/button";
 import { interpolate } from "@/i18n/format";
 import { DELIVERY_LIMITS } from "@/lib/delivery/config";
-import { SENDER_DEFAULT_LIMITS } from "@/lib/delivery/senders";
+import { SENDER_DEFAULT_LIMITS, SENDER_GROUP_MAX } from "@/lib/delivery/senders";
 import { cn } from "@/lib/utils";
-import type { AdminAgent, AdminDeliveryJob, AdminSender, DeliveryOverview } from "@/server/admin/delivery";
+import type {
+  AdminAgent,
+  AdminDeliveryJob,
+  AdminSender,
+  AdminSenderGroup,
+  DeliveryOverview,
+} from "@/server/admin/delivery";
 import {
   cancelDeliveryAction,
   checkSenderAction,
@@ -38,13 +46,16 @@ import {
   createAgentAction,
   deleteAgentAction,
   deleteSenderAction,
+  deleteSenderGroupAction,
   markDeliverySentAction,
   newAgentTokenAction,
   retryDeliveryAction,
   saveDeliveryConfigAction,
   saveSenderAction,
+  saveSenderGroupAction,
   setAgentPausedAction,
   setSenderEnabledAction,
+  setSenderGroupEnabledAction,
   type DeliveryActionState,
 } from "@/server/admin/delivery-actions";
 
@@ -87,7 +98,7 @@ export function AutoDelivery({ data, owner }: { data: DeliveryOverview; owner: b
         <QueueCard data={data} />
       </div>
       <ProblemJobs jobs={data.problems} />
-      <Senders senders={data.senders} agents={data.agents} owner={owner} />
+      <Senders senders={data.senders} groups={data.senderGroups} agents={data.agents} owner={owner} />
       <Agents agents={data.agents} owner={owner} />
       <RecentJobs jobs={data.recent} />
     </div>
@@ -470,12 +481,41 @@ function RecentJobs({ jobs }: { jobs: AdminDeliveryJob[] }) {
 // Sender accounts
 // ---------------------------------------------------------------------------------------------
 
-function Senders({ senders, agents, owner }: { senders: AdminSender[]; agents: AdminAgent[]; owner: boolean }) {
+function Senders({
+  senders,
+  groups,
+  agents,
+  owner,
+}: {
+  senders: AdminSender[];
+  groups: AdminSenderGroup[];
+  agents: AdminAgent[];
+  owner: boolean;
+}) {
   const id = useId();
   const { busy, error, run } = useRun();
-  const [editing, setEditing] = useState<{ key: number; sender: AdminSender | null } | null>(null);
+  const [editing, setEditing] = useState<{ key: number; sender: AdminSender | null; groupId?: string } | null>(null);
   const [removing, setRemoving] = useState<AdminSender | null>(null);
-  const agentName = (agentId: string | null) => agents.find((agent) => agent.id === agentId)?.name ?? null;
+  const [editingGroup, setEditingGroup] = useState<{ key: number; group: AdminSenderGroup | null } | null>(null);
+  const [removingGroup, setRemovingGroup] = useState<AdminSenderGroup | null>(null);
+  const membersOf = (groupId: string | null) => senders.filter((sender) => sender.groupId === groupId);
+  const ungrouped = membersOf(null);
+  const list = (rows: AdminSender[]) => (
+    <ul className="divide-y divide-brand-100">
+      {rows.map((sender) => (
+        <SenderRow
+          key={sender.id}
+          sender={sender}
+          phone={agents.find((agent) => agent.id === sender.agentId)?.name ?? null}
+          owner={owner}
+          busy={busy}
+          run={run}
+          onEdit={() => setEditing({ key: Date.now(), sender })}
+          onRemove={() => setRemoving(sender)}
+        />
+      ))}
+    </ul>
+  );
 
   return (
     <section aria-labelledby={`${id}-title`} className={card}>
@@ -487,123 +527,67 @@ function Senders({ senders, agents, owner }: { senders: AdminSender[]; agents: A
           <p className="mt-1 max-w-2xl text-sm text-ink-500">{t.senders.hint}</p>
         </div>
         {owner ? (
-          <Button onClick={() => setEditing({ key: Date.now(), sender: null })} className="max-sm:w-full">
-            <Plus className="size-4" aria-hidden="true" />
-            {t.senders.add}
-          </Button>
+          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col">
+            <Button variant="soft" onClick={() => setEditingGroup({ key: Date.now(), group: null })}>
+              <FolderPlus className="size-4" aria-hidden="true" />
+              {t.senders.groups.add}
+            </Button>
+            <Button onClick={() => setEditing({ key: Date.now(), sender: null })}>
+              <Plus className="size-4" aria-hidden="true" />
+              {t.senders.add}
+            </Button>
+          </div>
         ) : null}
       </div>
       <SubmitError message={error ? t.errors[error] : null} className="mx-4 mb-4 sm:mx-5" />
 
-      {senders.length === 0 ? (
+      {senders.length === 0 && groups.length === 0 ? (
         <p className="border-t border-brand-100 px-6 py-10 text-center text-sm text-ink-500">{t.senders.empty}</p>
       ) : (
-        <ul className="divide-y divide-brand-100 border-t border-brand-100">
-          {senders.map((sender) => (
-            <li key={sender.id} className="grid gap-3 p-4 sm:px-5">
-              <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-                <div className="min-w-0 flex-1 basis-60">
-                  <p className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold break-all text-ink-900">@{sender.username}</span>
-                    <SenderBadge sender={sender} />
-                    <CookieBadge sender={sender} />
-                  </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-500">
-                    <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
-                    {agentName(sender.agentId) ?? t.senders.noPhone}
-                  </p>
-                </div>
-                <div className="text-right max-sm:text-left">
-                  <p className="text-xs font-semibold text-ink-500">{t.senders.balance}</p>
-                  <p className="text-lg font-bold text-ink-900 tabular-nums">
-                    {sender.balance === null ? t.senders.unknown : `${robux(sender.balance)} Robux`}
-                  </p>
-                  {sender.balanceAt ? (
-                    <p className="text-xs text-ink-500">
-                      {interpolate(t.senders.checkedAt, { time: formatAdminDate(sender.balanceAt) })}
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <LimitBar label={t.senders.day} sent={sender.sentDay} limit={sender.dailyLimit} />
-                <LimitBar label={t.senders.month} sent={sender.sentMonth} limit={sender.monthlyLimit} />
-              </div>
-              {!sender.block && sender.capacity !== null ? (
-                <p className="text-sm text-ink-700">{interpolate(t.senders.canSend, { n: robux(sender.capacity) })}</p>
+        <div className="divide-y divide-brand-100 border-t border-brand-100">
+          {groups.map((group) => {
+            const members = membersOf(group.id);
+            return (
+              <SenderGroup
+                key={group.id}
+                group={group}
+                members={members}
+                owner={owner}
+                busy={busy}
+                onEnable={(enabled) => run(() => setSenderGroupEnabledAction(group.id, enabled))}
+                onAdd={() => setEditing({ key: Date.now(), sender: null, groupId: group.id })}
+                onEdit={() => setEditingGroup({ key: Date.now(), group })}
+                onRemove={() => setRemovingGroup(group)}
+              >
+                {list(members)}
+              </SenderGroup>
+            );
+          })}
+          {ungrouped.length > 0 ? (
+            <div>
+              {groups.length > 0 ? (
+                <h3 className="border-b border-brand-100 px-4 py-3 text-sm font-semibold text-ink-500 sm:px-5">
+                  {t.senders.groups.none} ({ungrouped.length})
+                </h3>
               ) : null}
-
-              {owner ? (
-                <div className="-mx-2 flex flex-wrap gap-1">
-                  {sender.hasCookie ? (
-                    <button
-                      type="button"
-                      className={smallButton}
-                      disabled={busy}
-                      onClick={() => run(() => checkSenderAction(sender.id))}
-                    >
-                      <RefreshCw
-                        className={cn("size-4", busy && "animate-spin motion-reduce:animate-none")}
-                        aria-hidden="true"
-                      />
-                      {t.senders.check}
-                    </button>
-                  ) : null}
-                  {sender.limitedUntil ? (
-                    <button
-                      type="button"
-                      className={smallButton}
-                      disabled={busy}
-                      onClick={() => run(() => clearSenderLimitAction(sender.id))}
-                    >
-                      <Timer className="size-4" aria-hidden="true" />
-                      {t.senders.clearLimit}
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className={smallButton}
-                    disabled={busy}
-                    onClick={() => run(() => setSenderEnabledAction(sender.id, !sender.enabled))}
-                  >
-                    {sender.enabled ? (
-                      <Pause className="size-4" aria-hidden="true" />
-                    ) : (
-                      <Play className="size-4" aria-hidden="true" />
-                    )}
-                    {sender.enabled ? t.senders.disable : t.senders.enable}
-                  </button>
-                  <button
-                    type="button"
-                    className={smallButton}
-                    disabled={busy}
-                    onClick={() => setEditing({ key: Date.now(), sender })}
-                  >
-                    <Pencil className="size-4" aria-hidden="true" />
-                    {t.senders.edit}
-                  </button>
-                  <button
-                    type="button"
-                    className={cn(smallButton, "enabled:hover:bg-blush-50 enabled:hover:text-blush-800")}
-                    disabled={busy}
-                    onClick={() => setRemoving(sender)}
-                  >
-                    <Trash2 className="size-4" aria-hidden="true" />
-                    {t.senders.remove}
-                  </button>
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
+              {list(ungrouped)}
+            </div>
+          ) : null}
+        </div>
       )}
       {senders.length > 0 ? (
         <p className="border-t border-brand-100 px-4 py-3 text-xs text-ink-500 sm:px-5">{t.senders.sentNote}</p>
       ) : null}
 
       {editing ? (
-        <SenderDialog key={editing.key} sender={editing.sender} agents={agents} onClose={() => setEditing(null)} />
+        <SenderDialog
+          key={editing.key}
+          sender={editing.sender}
+          groupId={editing.groupId}
+          groups={groups.map((group) => ({ ...group, size: membersOf(group.id).length }))}
+          agents={agents}
+          onClose={() => setEditing(null)}
+        />
       ) : null}
       {removing ? (
         <ConfirmDialog
@@ -614,7 +598,389 @@ function Senders({ senders, agents, owner }: { senders: AdminSender[]; agents: A
           onClose={() => setRemoving(null)}
         />
       ) : null}
+      {editingGroup ? (
+        <SenderGroupDialog
+          key={editingGroup.key}
+          group={editingGroup.group}
+          groups={groups}
+          senders={senders}
+          onClose={() => setEditingGroup(null)}
+        />
+      ) : null}
+      {removingGroup ? (
+        <ConfirmDialog
+          key={removingGroup.id}
+          title={interpolate(t.senders.groups.confirmRemove, { name: removingGroup.name })}
+          confirm={t.senders.groups.remove}
+          action={() => deleteSenderGroupAction(removingGroup.id)}
+          onClose={() => setRemovingGroup(null)}
+        />
+      ) : null}
     </section>
+  );
+}
+
+/** A group: its on/off buttons always in reach, its accounts folded away until opened. */
+function SenderGroup({
+  group,
+  members,
+  owner,
+  busy,
+  onEnable,
+  onAdd,
+  onEdit,
+  onRemove,
+  children,
+}: {
+  group: AdminSenderGroup;
+  members: AdminSender[];
+  owner: boolean;
+  busy: boolean;
+  onEnable: (enabled: boolean) => void;
+  onAdd: () => void;
+  onEdit: () => void;
+  onRemove: () => void;
+  children: ReactNode;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const on = members.filter((sender) => sender.enabled).length;
+  const canSend = members.reduce((total, sender) => total + (sender.capacity ?? 0), 0);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-brand-50/60 p-4 sm:px-5">
+        <h3 className="min-w-0 flex-1 basis-60">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={`${id}-accounts`}
+            onClick={() => setOpen(!open)}
+            className="flex min-h-11 w-full items-center gap-3 rounded-xl text-left focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:outline-none"
+          >
+            <ChevronDown
+              className={cn(
+                "size-5 shrink-0 text-ink-500 transition-transform motion-reduce:transition-none",
+                !open && "-rotate-90",
+              )}
+              aria-hidden="true"
+            />
+            <span className="min-w-0">
+              <span className="block font-bold break-words text-ink-900">{group.name}</span>
+              <span className="block text-xs font-normal text-ink-500 tabular-nums">
+                {interpolate(t.senders.groups.active, { on, n: members.length })}
+                {on > 0 ? ` · ${interpolate(t.senders.groups.canSend, { n: robux(canSend) })}` : null}
+              </span>
+            </span>
+          </button>
+        </h3>
+        {owner && members.length > 0 ? (
+          <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:flex-col">
+            {on > 0 ? (
+              <Button variant="outline" disabled={busy} onClick={() => onEnable(false)}>
+                <Pause className="size-4" aria-hidden="true" />
+                {t.senders.groups.disableAll}
+              </Button>
+            ) : null}
+            {on < members.length ? (
+              <Button disabled={busy} onClick={() => onEnable(true)}>
+                <Play className="size-4" aria-hidden="true" />
+                {t.senders.groups.enableAll}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
+      <div id={`${id}-accounts`} hidden={!open} className="border-t border-brand-100">
+        {owner ? (
+          <div className="flex flex-wrap gap-1 border-b border-brand-100 px-2 py-1 sm:px-3">
+            <button
+              type="button"
+              className={smallButton}
+              disabled={busy || members.length >= SENDER_GROUP_MAX}
+              onClick={onAdd}
+            >
+              <Plus className="size-4" aria-hidden="true" />
+              {t.senders.groups.addAccount}
+            </button>
+            <button type="button" className={smallButton} disabled={busy} onClick={onEdit}>
+              <Pencil className="size-4" aria-hidden="true" />
+              {t.senders.groups.edit}
+            </button>
+            <button
+              type="button"
+              className={cn(smallButton, "enabled:hover:bg-blush-50 enabled:hover:text-blush-800")}
+              disabled={busy}
+              onClick={onRemove}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+              {t.senders.groups.remove}
+            </button>
+          </div>
+        ) : null}
+        {members.length > 0 ? (
+          children
+        ) : (
+          <p className="px-6 py-8 text-center text-sm text-ink-500">{t.senders.groups.empty}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SenderGroupDialog({
+  group,
+  groups,
+  senders,
+  onClose,
+}: {
+  group: AdminSenderGroup | null;
+  groups: AdminSenderGroup[];
+  senders: AdminSender[];
+  onClose: () => void;
+}) {
+  const id = useId();
+  const { busy, error, run } = useRun();
+  const [name, setName] = useState(group?.name ?? "");
+  const [query, setQuery] = useState("");
+  const [picked, setPicked] = useState(() =>
+    senders.filter((sender) => group && sender.groupId === group.id).map((sender) => sender.id),
+  );
+  // This group's accounts, then the ones without a group (newest first), then the rest. Fixed while open.
+  const [order] = useState(() => {
+    const rank = (sender: AdminSender) => (group && sender.groupId === group.id ? 0 : sender.groupId ? 2 : 1);
+    return senders
+      .map((sender, index) => ({ id: sender.id, rank: rank(sender), index }))
+      .sort((a, b) => a.rank - b.rank || b.index - a.index)
+      .map((row) => row.id);
+  });
+  const search = query.trim().replace(/^@/, "").toLowerCase();
+  const rows = order
+    .map((senderId) => senders.find((sender) => sender.id === senderId))
+    .filter((sender) => sender !== undefined)
+    .filter((sender) => sender.username.toLowerCase().includes(search));
+  const full = picked.length >= SENDER_GROUP_MAX;
+
+  return (
+    <ModalShell
+      title={group ? interpolate(t.senders.groups.editTitle, { name: group.name }) : t.senders.groups.addTitle}
+      busy={busy}
+      onClose={onClose}
+    >
+      {(close) => (
+        <form
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            run(
+              () => saveSenderGroupAction({ id: group?.id, name, senderIds: picked }),
+              (result) => result.ok && close(),
+            );
+          }}
+          className="mt-4 grid gap-4"
+        >
+          <Field id={`${id}-name`} label={t.senders.groups.name}>
+            <input
+              id={`${id}-name`}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              placeholder={t.senders.groups.namePlaceholder}
+              maxLength={40}
+              autoComplete="off"
+              className={control}
+            />
+          </Field>
+          <fieldset className="min-w-0">
+            <legend className="mb-1.5 flex w-full items-baseline justify-between gap-3 text-sm font-semibold text-ink-900">
+              {t.senders.groups.pick}
+              <span aria-live="polite" className="text-xs font-semibold text-ink-500 tabular-nums">
+                {interpolate(t.senders.groups.picked, { n: picked.length, max: SENDER_GROUP_MAX })}
+              </span>
+            </legend>
+            {senders.length === 0 ? (
+              <p className="text-sm text-ink-500">{t.senders.groups.pickEmpty}</p>
+            ) : (
+              <>
+                {senders.length > 8 ? (
+                  <input
+                    type="search"
+                    aria-label={t.senders.groups.search}
+                    placeholder={t.senders.groups.search}
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    onKeyDown={(event) => event.key === "Enter" && event.preventDefault()}
+                    autoComplete="off"
+                    className={cn(control, "mb-2")}
+                  />
+                ) : null}
+                <ul className="max-h-64 divide-y divide-brand-100 overflow-y-auto rounded-xl border-2 border-brand-100">
+                  {rows.map((sender) => {
+                    const checked = picked.includes(sender.id);
+                    const other =
+                      sender.groupId && sender.groupId !== group?.id
+                        ? groups.find((item) => item.id === sender.groupId)
+                        : null;
+                    return (
+                      <li key={sender.id}>
+                        <label
+                          className={cn(
+                            "flex min-h-11 items-center gap-3 px-3 py-2 text-sm text-ink-900",
+                            full && !checked ? "opacity-50" : "cursor-pointer hover:bg-brand-50",
+                          )}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={full && !checked}
+                            onChange={() =>
+                              setPicked(checked ? picked.filter((item) => item !== sender.id) : [...picked, sender.id])
+                            }
+                            className="size-5 shrink-0 accent-brand-500"
+                          />
+                          <span className="min-w-0 flex-1 font-semibold break-all">@{sender.username}</span>
+                          {other ? (
+                            <span className="max-w-[45%] truncate text-xs text-ink-500">
+                              {interpolate(t.senders.groups.inGroup, { name: other.name })}
+                            </span>
+                          ) : null}
+                        </label>
+                      </li>
+                    );
+                  })}
+                  {rows.length === 0 ? (
+                    <li className="px-3 py-4 text-center text-sm text-ink-500">{t.senders.groups.noMatch}</li>
+                  ) : null}
+                </ul>
+                <p className="mt-1.5 text-xs text-ink-500">
+                  {interpolate(t.senders.groups.pickHint, { max: SENDER_GROUP_MAX })}
+                </p>
+              </>
+            )}
+          </fieldset>
+          <SubmitError message={error ? t.errors[error] : null} />
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" disabled={busy} onClick={close}>
+              {t.senders.cancel}
+            </Button>
+            <Button type="submit" disabled={busy || !name.trim()}>
+              {busy ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+              {t.senders.save}
+            </Button>
+          </div>
+        </form>
+      )}
+    </ModalShell>
+  );
+}
+
+function SenderRow({
+  sender,
+  phone,
+  owner,
+  busy,
+  run,
+  onEdit,
+  onRemove,
+}: {
+  sender: AdminSender;
+  phone: string | null;
+  owner: boolean;
+  busy: boolean;
+  run: ReturnType<typeof useRun>["run"];
+  onEdit: () => void;
+  onRemove: () => void;
+}) {
+  return (
+    <li className="grid gap-3 p-4 sm:px-5">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <div className="min-w-0 flex-1 basis-60">
+          <p className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold break-all text-ink-900">@{sender.username}</span>
+            <SenderBadge sender={sender} />
+            <CookieBadge sender={sender} />
+          </p>
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-500">
+            <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
+            {phone ?? t.senders.noPhone}
+          </p>
+        </div>
+        <div className="text-right max-sm:text-left">
+          <p className="text-xs font-semibold text-ink-500">{t.senders.balance}</p>
+          <p className="text-lg font-bold text-ink-900 tabular-nums">
+            {sender.balance === null ? t.senders.unknown : `${robux(sender.balance)} Robux`}
+          </p>
+          {sender.balanceAt ? (
+            <p className="text-xs text-ink-500">
+              {interpolate(t.senders.checkedAt, { time: formatAdminDate(sender.balanceAt) })}
+            </p>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <LimitBar label={t.senders.day} sent={sender.sentDay} limit={sender.dailyLimit} />
+        <LimitBar label={t.senders.month} sent={sender.sentMonth} limit={sender.monthlyLimit} />
+      </div>
+      {!sender.block && sender.capacity !== null ? (
+        <p className="text-sm text-ink-700">{interpolate(t.senders.canSend, { n: robux(sender.capacity) })}</p>
+      ) : null}
+
+      {owner ? (
+        <div className="-mx-2 flex flex-wrap gap-1">
+          {sender.hasCookie ? (
+            <button
+              type="button"
+              className={smallButton}
+              disabled={busy}
+              onClick={() => run(() => checkSenderAction(sender.id))}
+            >
+              <RefreshCw
+                className={cn("size-4", busy && "animate-spin motion-reduce:animate-none")}
+                aria-hidden="true"
+              />
+              {t.senders.check}
+            </button>
+          ) : null}
+          {sender.limitedUntil ? (
+            <button
+              type="button"
+              className={smallButton}
+              disabled={busy}
+              onClick={() => run(() => clearSenderLimitAction(sender.id))}
+            >
+              <Timer className="size-4" aria-hidden="true" />
+              {t.senders.clearLimit}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={smallButton}
+            disabled={busy}
+            onClick={() => run(() => setSenderEnabledAction(sender.id, !sender.enabled))}
+          >
+            {sender.enabled ? (
+              <Pause className="size-4" aria-hidden="true" />
+            ) : (
+              <Play className="size-4" aria-hidden="true" />
+            )}
+            {sender.enabled ? t.senders.disable : t.senders.enable}
+          </button>
+          <button type="button" className={smallButton} disabled={busy} onClick={onEdit}>
+            <Pencil className="size-4" aria-hidden="true" />
+            {t.senders.edit}
+          </button>
+          <button
+            type="button"
+            className={cn(smallButton, "enabled:hover:bg-blush-50 enabled:hover:text-blush-800")}
+            disabled={busy}
+            onClick={onRemove}
+          >
+            <Trash2 className="size-4" aria-hidden="true" />
+            {t.senders.remove}
+          </button>
+        </div>
+      ) : null}
+    </li>
   );
 }
 
@@ -685,10 +1051,15 @@ function LimitBar({ label, sent, limit }: { label: string; sent: number; limit: 
 
 function SenderDialog({
   sender,
+  groupId: startGroup,
+  groups,
   agents,
   onClose,
 }: {
   sender: AdminSender | null;
+  /** New account added from inside a group. */
+  groupId?: string;
+  groups: (AdminSenderGroup & { size: number })[];
   agents: AdminAgent[];
   onClose: () => void;
 }) {
@@ -698,6 +1069,7 @@ function SenderDialog({
   const [cookie, setCookie] = useState("");
   const [removeCookie, setRemoveCookie] = useState(false);
   const [agentId, setAgentId] = useState(sender?.agentId ?? (agents.length === 1 ? agents[0].id : ""));
+  const [groupId, setGroupId] = useState(sender?.groupId ?? startGroup ?? "");
   const [daily, setDaily] = useState(
     sender ? (sender.dailyLimit?.toString() ?? "") : SENDER_DEFAULT_LIMITS.daily.toString(),
   );
@@ -723,6 +1095,7 @@ function SenderDialog({
                   id: sender?.id,
                   username,
                   agentId,
+                  groupId,
                   enabled,
                   dailyLimit: daily,
                   monthlyLimit: monthly,
@@ -789,6 +1162,26 @@ function SenderDialog({
               ))}
             </select>
           </Field>
+          {groups.length > 0 ? (
+            <Field id={`${id}-group`} label={t.senders.groups.label}>
+              <select
+                id={`${id}-group`}
+                value={groupId}
+                onChange={(event) => setGroupId(event.target.value)}
+                className={control}
+              >
+                <option value="">{t.senders.groups.none}</option>
+                {groups.map((group) => {
+                  const full = group.size >= SENDER_GROUP_MAX && group.id !== sender?.groupId;
+                  return (
+                    <option key={group.id} value={group.id} disabled={full}>
+                      {full ? interpolate(t.senders.groups.full, { name: group.name }) : group.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </Field>
+          ) : null}
           <div>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field id={`${id}-daily`} label={t.senders.dailyLimit}>

@@ -1,12 +1,13 @@
 "use server";
 
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, count, eq, inArray, ne, notInArray } from "drizzle-orm";
 import { after } from "next/server";
 import { updateTag } from "next/cache";
 import { requireAdmin } from "@/server/auth/admin";
 import { getDb, schema } from "@/server/db";
 import { DELIVERY_CONFIG_KEY, parseDeliveryConfig } from "@/lib/delivery/config";
+import { SENDER_GROUP_MAX } from "@/lib/delivery/senders";
 import { markSentSplit } from "@/lib/delivery/status";
 import { hashAgentToken } from "@/server/delivery/agent-api";
 import {
@@ -28,7 +29,7 @@ import { STATS_TAG } from "@/server/stats";
  * decide where Robux go out from). Handling problem jobs: any admin, like orders.
  */
 
-const { deliveries, deliveryAgents, senderAccounts } = schema;
+const { deliveries, deliveryAgents, senderAccounts, senderGroups } = schema;
 
 export type DeliveryActionError =
   | "forbidden"
@@ -42,6 +43,7 @@ export type DeliveryActionError =
   | "unknownUser"
   | "confirmRequired"
   | "autoOff"
+  | "groupFull"
   | "unavailable";
 
 export interface DeliveryActionState {
@@ -195,6 +197,8 @@ export async function saveSenderAction(input: {
   id?: string;
   username?: string;
   agentId?: string;
+  /** "" = no group; left out = keep it. */
+  groupId?: string;
   enabled?: boolean;
   dailyLimit?: string;
   monthlyLimit?: string;
@@ -206,6 +210,8 @@ export async function saveSenderAction(input: {
     if (id && !UUID.test(id)) return { error: "invalid" };
     const agentId = str(input?.agentId, 40);
     if (agentId && !UUID.test(agentId)) return { error: "invalid" };
+    const groupId = str(input?.groupId, 40);
+    if (groupId && !UUID.test(groupId)) return { error: "invalid" };
     const dailyLimit = limit(input?.dailyLimit);
     const monthlyLimit = limit(input?.monthlyLimit);
     if (dailyLimit === undefined || monthlyLimit === undefined) return { error: "invalid" };
@@ -236,6 +242,7 @@ export async function saveSenderAction(input: {
       ...(username ? { username } : {}),
       ...(found ? { robloxUserId: found.id } : {}),
       agentId: agentId || null,
+      ...(input?.groupId === undefined ? {} : { groupId: groupId || null }),
       enabled: input?.enabled !== false,
       dailyLimit,
       monthlyLimit,
@@ -250,16 +257,87 @@ export async function saveSenderAction(input: {
           }
         : {}),
     };
-    const db = getDb();
-    if (id) {
-      const updated = await db
-        .update(senderAccounts)
-        .set(values)
-        .where(eq(senderAccounts.id, id))
-        .returning({ id: senderAccounts.id });
-      return updated.length ? { ok: true } : { error: "notFound" };
+    return getDb().transaction(async (tx): Promise<DeliveryActionState> => {
+      if (groupId) {
+        // Locked, so two saves at once can't both take the last place.
+        const [group] = await tx.select().from(senderGroups).where(eq(senderGroups.id, groupId)).for("update");
+        if (!group) return { error: "notFound" };
+        const [others] = await tx
+          .select({ n: count() })
+          .from(senderAccounts)
+          .where(and(eq(senderAccounts.groupId, groupId), id ? ne(senderAccounts.id, id) : undefined));
+        if ((others?.n ?? 0) >= SENDER_GROUP_MAX) return { error: "groupFull" };
+      }
+      if (id) {
+        const updated = await tx
+          .update(senderAccounts)
+          .set(values)
+          .where(eq(senderAccounts.id, id))
+          .returning({ id: senderAccounts.id });
+        return updated.length ? { ok: true } : { error: "notFound" };
+      }
+      await tx.insert(senderAccounts).values({ ...values, username });
+      return { ok: true };
+    });
+  });
+}
+
+/** Add (no id) or edit a group: its name and exactly these accounts (they leave the group they were in). */
+export async function saveSenderGroupAction(input: {
+  id?: string;
+  name: string;
+  senderIds: string[];
+}): Promise<DeliveryActionState> {
+  return run(true, async (adminId) => {
+    const id = str(input?.id, 40);
+    const name = str(input?.name, 40);
+    const picked = Array.isArray(input?.senderIds) ? [...new Set(input.senderIds.map(String))] : null;
+    if ((id && !UUID.test(id)) || !name || !picked || !picked.every((sender) => UUID.test(sender))) {
+      return { error: "invalid" };
     }
-    await db.insert(senderAccounts).values({ ...values, username });
+    if (picked.length > SENDER_GROUP_MAX) return { error: "groupFull" };
+    return getDb().transaction(async (tx): Promise<DeliveryActionState> => {
+      // Writing the group first locks it against an account being added at the same moment.
+      const [group] = id
+        ? await tx
+            .update(senderGroups)
+            .set({ name, updatedBy: adminId })
+            .where(eq(senderGroups.id, id))
+            .returning({ id: senderGroups.id })
+        : await tx.insert(senderGroups).values({ name, updatedBy: adminId }).returning({ id: senderGroups.id });
+      if (!group) return { error: "notFound" };
+      await tx
+        .update(senderAccounts)
+        .set({ groupId: null })
+        .where(
+          and(eq(senderAccounts.groupId, group.id), picked.length ? notInArray(senderAccounts.id, picked) : undefined),
+        );
+      if (picked.length) {
+        await tx.update(senderAccounts).set({ groupId: group.id }).where(inArray(senderAccounts.id, picked));
+      }
+      return { ok: true };
+    });
+  });
+}
+
+/** Every account of the group on or off at once. */
+export async function setSenderGroupEnabledAction(id: string, enabled: boolean): Promise<DeliveryActionState> {
+  return run(true, async (adminId) => {
+    if (!UUID.test(String(id)) || typeof enabled !== "boolean") return { error: "invalid" };
+    const updated = await getDb()
+      .update(senderAccounts)
+      .set({ enabled, updatedBy: adminId })
+      .where(eq(senderAccounts.groupId, id))
+      .returning({ id: senderAccounts.id });
+    return updated.length ? { ok: true } : { error: "notFound" };
+  });
+}
+
+/** Only the group goes; its accounts stay, without a group. */
+export async function deleteSenderGroupAction(id: string): Promise<DeliveryActionState> {
+  return run(true, async () => {
+    if (!UUID.test(String(id))) return { error: "invalid" };
+    await getDb().delete(senderGroups).where(eq(senderGroups.id, id));
     return { ok: true };
   });
 }

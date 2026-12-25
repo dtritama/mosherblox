@@ -110,6 +110,8 @@ on/off, and optionally its `.ROBLOSECURITY` cookie.
 - **Sent totals** come from our own `deliveries` (sent + possibly sent), rolling windows — stricter
   than Roblox's calendar day / month. Roblox has no official API for an account's sent totals, so
   Robux sent by hand from that account are not counted: keep sender accounts for the bot only.
+- **Groups** (`sender_groups`, optional): a name + up to 10 accounts, switched on or off together. Only
+  for the admin list; the queue looks at each account's own `enabled`. Deleting a group keeps its accounts.
 - **Cookie** (optional): checked with Roblox on save, on "Cek sekarang" and by the worker every ~3
   min → login still valid, real username / user ID, Robux balance. Encrypted (AES-256-GCM, key derived
   from `LOGIN_DATA_KEY`, `src/server/delivery/sender-cookie.ts`), never shown again, never logged,
@@ -130,6 +132,7 @@ admin confirming payments by hand → bulk "paid" (phase 2) and a payment gatewa
 | ------------------------------------------- | ---------------------------------------------------------------------------------- |
 | Tables `deliveries`, `delivery_agents`      | `src/server/db/schema.ts`, `drizzle/0011_auto_delivery.sql`                        |
 | Table `sender_accounts`                     | `drizzle/0012_sender_accounts.sql`; logic `src/server/delivery/senders.ts`         |
+| Table `sender_groups`                       | `drizzle/0016_sender_groups.sql`                                                   |
 | Admin page `/admin/delivery`                | `src/components/admin/auto-delivery.tsx`, `src/server/admin/delivery*.ts`          |
 | Statuses, verdict rules                     | `src/lib/delivery/status.ts`                                                       |
 | Switches (`settings` key `delivery.config`) | `src/lib/delivery/config.ts` — default: off, dry run on, max 1.000, 5 s gap        |

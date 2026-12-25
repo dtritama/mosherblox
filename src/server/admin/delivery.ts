@@ -12,7 +12,7 @@ import { AGENT_ONLINE_SECONDS, getDeliveryConfig } from "@/server/delivery/servi
 
 /** Read model for /admin/delivery ("Auto-kirim"). Fresh on every visit: it is a live control panel. */
 
-const { deliveries, deliveryAgents, deliveryParts, senderAccounts } = schema;
+const { deliveries, deliveryAgents, deliveryParts, senderAccounts, senderGroups } = schema;
 
 export interface AdminAgent {
   id: string;
@@ -35,6 +35,7 @@ export interface AdminSender {
   username: string;
   robloxUserId: number | null;
   agentId: string | null;
+  groupId: string | null;
   enabled: boolean;
   hasCookie: boolean;
   cookieStatus: string | null;
@@ -50,6 +51,11 @@ export interface AdminSender {
   /** Biggest job it can take now (null = no known cap). */
   capacity: number | null;
   block: "disabled" | "limited" | "cookie" | "signedOut" | "noPhone" | null;
+}
+
+export interface AdminSenderGroup {
+  id: string;
+  name: string;
 }
 
 export interface AdminDeliveryJob {
@@ -91,6 +97,7 @@ export interface DeliveryOverview {
   };
   agents: AdminAgent[];
   senders: AdminSender[];
+  senderGroups: AdminSenderGroup[];
   /** failed + needs_check: an admin decides. */
   problems: AdminDeliveryJob[];
   /** Latest jobs, any status. */
@@ -173,6 +180,7 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
     agentRows,
     perAgent,
     senderRows,
+    groupRows,
     problems,
     recent,
   ] = await Promise.all([
@@ -208,6 +216,11 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
       .where(and(gte(deliveryParts.sentAt, today), isNotNull(deliveryParts.agentId)))
       .groupBy(deliveryParts.agentId),
     db.select().from(senderAccounts).orderBy(asc(senderAccounts.createdAt)),
+    // Newest first: today's accounts are the ones being switched.
+    db
+      .select({ id: senderGroups.id, name: senderGroups.name })
+      .from(senderGroups)
+      .orderBy(desc(senderGroups.createdAt)),
     jobsQuery()
       .where(inArray(deliveries.status, ["failed", "needs_check"]))
       .orderBy(asc(deliveries.queuedAt))
@@ -262,6 +275,7 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
         username: row.username,
         robloxUserId: row.robloxUserId,
         agentId: row.agentId,
+        groupId: row.groupId,
         enabled: row.enabled,
         hasCookie: Boolean(row.cookie),
         cookieStatus: row.cookieStatus,
@@ -278,6 +292,7 @@ export async function getDeliveryOverview(): Promise<DeliveryOverview> {
         block: senderBlock(state, now) ?? (row.agentId ? null : "noPhone"),
       };
     }),
+    senderGroups: groupRows,
     problems: problems.map((row) => toJob(row)),
     recent: recent.map((row) => toJob(row, canSend)),
     tooBig: tooBig.map((row) => toJob(row, canSend)),

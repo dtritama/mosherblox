@@ -375,6 +375,15 @@ export const deliveryAgents = pgTable("delivery_agents", {
   updatedAt: updatedAt(),
 });
 
+/** A named set of sender accounts (max `SENDER_GROUP_MAX`), to switch them on or off together. */
+export const senderGroups = pgTable("sender_groups", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  updatedBy: uuid("updated_by").references(() => admins.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 /**
  * A Roblox account that sends Robux (has Roblox Plus). Logged in on one agent's phone; the agent is
  * told which account to use for each job, so the queue can switch to another account when one hits
@@ -389,6 +398,8 @@ export const senderAccounts = pgTable("sender_accounts", {
   robloxUserId: bigint("roblox_user_id", { mode: "number" }),
   /** The phone it is logged in on (null = not assigned: gets no jobs). */
   agentId: uuid("agent_id").references(() => deliveryAgents.id, { onDelete: "set null" }),
+  /** Only for the admin list; the queue doesn't look at it. Deleting a group keeps its accounts. */
+  groupId: uuid("group_id").references(() => senderGroups.id, { onDelete: "set null" }),
   enabled: boolean("enabled").notNull().default(true),
   /** Encrypted .ROBLOSECURITY (base64 of iv + ciphertext + tag). */
   cookie: text("cookie"),

@@ -11,6 +11,8 @@
  */
 
 export const SENDER_DEFAULT_LIMITS = { daily: 5000, monthly: 10_000 } as const;
+/** Accounts in one group on Auto-kirim (`sender_groups`). */
+export const SENDER_GROUP_MAX = 10;
 export const SENT_WINDOW_MONTH_MS = 30 * 24 * 60 * 60_000;
 /** Wait this long after Roblox's reset before using the new day's limit. */
 export const DAILY_RESET_GRACE_MS = 5 * 60_000;

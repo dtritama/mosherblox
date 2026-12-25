@@ -246,7 +246,8 @@ Rules:
   at Send (`transitionOrder`). Worker `delivery.watch`: leases, stuck sends, backlog, sender cookie checks. Rules:
   `lib/delivery/status.ts`. **Admin → Auto-kirim** (`/admin/delivery`, owner edits, staff handle problem jobs): switches,
   phones, **sender accounts** (`sender_accounts`: limits 5.000/day (reset 07:05 WIB) + 10.000/30 days, optional `.ROBLOSECURITY` cookie
-  encrypted with a key derived from `LOGIN_DATA_KEY`, write-only, never logged) and the **switcher**
+  encrypted with a key derived from `LOGIN_DATA_KEY`, write-only, never logged; **groups** `sender_groups`, max `SENDER_GROUP_MAX` = 10,
+  "Aktifkan semua" / "Nonaktifkan semua" — only for the admin list, the queue ignores them) and the **switcher**
   (`lib/delivery/senders.ts`): each job gets the account that can still pay for it; Roblox refusing for the sender's
   limit/balance with an unchanged balance puts the job back for another account. Leftovers first (owner's choice): the account
   that can send the least goes first, whoever is logged in; the phone switches in the Roblox app (signed-out ones: `signed_out_at`)
