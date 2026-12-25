@@ -14,13 +14,11 @@ import { cn } from "@/lib/utils";
 export function TradeWindow({
   item,
   small,
-  empty,
   className,
 }: {
+  /** undefined = nothing for sale right now. */
   item: LimitedItem | undefined;
   small: readonly SmallLimited[];
-  /** Nothing for sale right now. */
-  empty: boolean;
   className?: string;
 }) {
   const { locale, dict } = useI18n();
@@ -65,7 +63,7 @@ export function TradeWindow({
             ) : (
               <>
                 <span className="size-24 shrink-0 rounded-2xl border-2 border-dashed border-coal/40" />
-                <p className="font-semibold">{empty ? t.window.any : t.window.pick}</p>
+                <p className="font-semibold">{t.window.any}</p>
               </>
             )}
           </m.div>

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { LimitedPanel } from "@/components/limited/limited-panel";
+import { LimitedPanel, LimitedView } from "@/components/limited/limited-panel";
 import { getI18n } from "@/i18n/get-dictionary";
 import { localeAlternates } from "@/i18n/metadata";
 import { getLimitedCatalog, getLimitedHolds } from "@/server/limiteds";
@@ -23,7 +24,10 @@ export default async function LimitedPage() {
         <div className="absolute -top-32 -right-24 size-[30rem] rounded-full bg-brand-200/40 blur-3xl dark:bg-brand-200/70 dark:opacity-30" />
         <div className="absolute top-10 -left-40 size-[24rem] rounded-full bg-blush-100/40 blur-3xl dark:bg-blush-100/70 dark:opacity-30" />
       </div>
-      <LimitedPanel catalog={catalog} holds={holds} />
+      {/* Which item is open comes from the address (?item=); until then: the cards. */}
+      <Suspense fallback={<LimitedView catalog={catalog} holds={holds} itemId={null} />}>
+        <LimitedPanel catalog={catalog} holds={holds} />
+      </Suspense>
     </div>
   );
 }

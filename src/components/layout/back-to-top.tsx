@@ -2,8 +2,7 @@
 
 import { AnimatePresence, m, useMotionValueEvent, useScroll } from "motion/react";
 import { ArrowUp } from "lucide-react";
-import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useI18n } from "@/i18n/i18n-provider";
 import { cn } from "@/lib/utils";
@@ -12,39 +11,23 @@ import { cn } from "@/lib/utils";
 const PANELS_WITH_BUY_BAR = ["robux-panel", "limited-panel"];
 
 /** True while one of those panels is on screen: the floating button steps aside instead of covering the bar. */
-function useBuyBarInView() {
-  const pathname = usePathname();
-  const [inView, setInView] = useState(false);
-  useEffect(() => {
-    const visible = new Set<Element>();
-    const observer = new IntersectionObserver((entries) => {
-      for (const { target, isIntersecting } of entries) {
-        if (isIntersecting) visible.add(target);
-        else visible.delete(target);
-      }
-      setInView(visible.size > 0);
-    });
-    for (const id of PANELS_WITH_BUY_BAR) {
-      const panel = document.getElementById(id);
-      if (panel) observer.observe(panel);
-    }
-    return () => {
-      observer.disconnect();
-      setInView(false);
-    };
-  }, [pathname]);
-  return inView;
-}
+const buyBarOnScreen = () =>
+  PANELS_WITH_BUY_BAR.some((id) => {
+    // Looked up every time: a panel can appear after the page has loaded. Hidden = an empty rect at 0.
+    const rect = document.getElementById(id)?.getBoundingClientRect();
+    return Boolean(rect && rect.bottom > 0 && rect.top < window.innerHeight);
+  });
 
 export function BackToTop() {
   const { dict } = useI18n();
   const { scrollY } = useScroll();
   const [visible, setVisible] = useState(false);
-  const buyBarInView = useBuyBarInView();
+  const [buyBarInView, setBuyBarInView] = useState(false);
 
   useMotionValueEvent(scrollY, "change", (y) => {
     const next = y > 700;
-    setVisible((prev) => (prev === next ? prev : next));
+    setVisible(next);
+    if (next) setBuyBarInView(buyBarOnScreen());
   });
 
   return (

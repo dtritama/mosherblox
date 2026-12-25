@@ -1,8 +1,9 @@
 "use client";
 
 import { AnimatePresence, m } from "motion/react";
-import { ShieldCheck, UserCheck } from "lucide-react";
-import { useId, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft, ShieldCheck, UserCheck } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
 
 import { Field, inputClass, Step, SummaryRow } from "@/components/checkout/form-parts";
@@ -12,25 +13,28 @@ import { PhoneInput } from "@/components/checkout/phone-input";
 import { PreorderConsent } from "@/components/checkout/preorder";
 import { RobloxAccountCheck } from "@/components/checkout/roblox-account-check";
 import { SubmitError } from "@/components/checkout/submit-error";
-import { ItemPicker } from "@/components/limited/item-picker";
+import { isPlainClick, ItemGrid, limitedCardId, NoItems } from "@/components/limited/item-grid";
 import { LimitedImage } from "@/components/limited/limited-image";
 import { TradeTerms } from "@/components/limited/trade-terms";
 import { TradeWindow } from "@/components/limited/trade-window";
 import { useStoreSettings } from "@/components/providers/settings-provider";
 import { Button } from "@/components/ui/button";
 import { Container } from "@/components/ui/container";
-import { Reveal } from "@/components/ui/reveal";
+import { RobuxIcon } from "@/components/ui/robux-icon";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { StoreClosedNotice } from "@/components/ui/store-closed-notice";
 import { acceptsAmount, defaultPaymentId } from "@/data/payments";
-import { formatIDR } from "@/i18n/format";
+import { localeHref } from "@/i18n/config";
+import { formatIDR, formatNumber, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
 import {
   acceptsTradeTerms,
   LIMITED_NOTE_MAX,
+  limitedLeft,
   limitedState,
   type LimitedCatalog,
   type LimitedHolds,
+  type LimitedItem,
   type TradeTerm,
 } from "@/lib/limited-catalog";
 import { orderService } from "@/lib/orders/service";
@@ -46,8 +50,10 @@ import {
   type OrderErrors,
 } from "@/lib/validation";
 
+/** `/limited?item=<id>`: the order steps of one item. */
+const ITEM_PARAM = "item";
+
 const emptyDraft = {
-  itemId: "",
   terms: [] as TradeTerm[],
   account: "",
   confirmedAccount: false,
@@ -57,21 +63,38 @@ const emptyDraft = {
 };
 
 /**
- * Limited items (/limited): pick an item → tick the trade requirements → Roblox account + WhatsApp →
- * payment. The trade window next to it shows both sides of the trade and doubles as the summary.
+ * Limited items (/limited): cards first; a card opens that item's order steps: trade requirements →
+ * Roblox account + WhatsApp → payment. The open item is in the address (`?item=`), so Back returns to
+ * the cards and an item can be shared. The trade window next to the steps doubles as the summary.
  */
-export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; holds: LimitedHolds }) {
-  const { dict } = useI18n();
+export function LimitedPanel(props: { catalog: LimitedCatalog; holds: LimitedHolds }) {
+  return <LimitedView {...props} itemId={useSearchParams().get(ITEM_PARAM)} />;
+}
+
+/** Also the prerendered page (without an item) while the address is being read. */
+export function LimitedView({
+  catalog,
+  holds,
+  itemId,
+}: {
+  catalog: LimitedCatalog;
+  holds: LimitedHolds;
+  itemId: string | null;
+}) {
+  const { locale, dict } = useI18n();
   const t = dict.limited;
   const c = dict.checkout;
   const formRef = useRef<HTMLFormElement>(null);
   const formId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  /** The card that was opened and how far the page was scrolled, for the way back. */
+  const cameFrom = useRef({ itemId: "", scrollY: 0 });
 
   const { storeOpen } = useStoreSettings();
   const [draft, setDraft] = useState(emptyDraft);
   const [touched, setTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [order, setOrder] = useState<Order | null>(null);
+  const [done, setDone] = useState<{ itemId: string; order: Order } | null>(null);
   const [submitError, setSubmitError] = useState<OrderFailure | null>(null);
   const [serverFields, setServerFields] = useState<OrderErrors>({});
   const [closedMeanwhile, setClosedMeanwhile] = useState(false);
@@ -83,13 +106,13 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
   };
 
   // Taken by someone else meanwhile = nothing picked.
-  const item = catalog.items.find((entry) => entry.id === draft.itemId && limitedState(entry, holds) === "available");
+  const item = catalog.items.find((entry) => entry.id === itemId && limitedState(entry, holds) === "available");
   const payments = useCheckoutPayments();
   const payment = payments.find((entry) => entry.id === draft.paymentId && acceptsAmount(entry, item?.price ?? 0));
   const validate = () =>
     validateOrder("trade", item ? [item.id] : [], {
       ...draft,
-      optionId: draft.itemId,
+      optionId: item?.id ?? "",
       paymentId: payment?.id ?? "",
     });
   const errors: OrderErrors = touched ? { ...validate(), ...serverFields } : {};
@@ -98,6 +121,33 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
   const total = item ? item.price + (payment?.fee ?? 0) : null;
   const preorder = !storeOpen || closedMeanwhile;
   const empty = catalog.items.length === 0;
+  const order = done && done.itemId === itemId ? done.order : null;
+  const showPanel = Boolean(order || item || empty);
+  /** Opened from an old link, or the last copy went to someone else while ordering. */
+  const itemGone = Boolean(itemId) && !showPanel;
+  const pageHref = localeHref(locale, "/limited");
+  const itemHref = (id: string) => `${pageHref}?${ITEM_PARAM}=${encodeURIComponent(id)}`;
+
+  // Cards ↔ steps is a page change to the buyer: start at the top, and come back to the same card.
+  const openId = showPanel ? itemId : null;
+  const lastOpenId = useRef(openId);
+  useLayoutEffect(() => {
+    if (lastOpenId.current === openId) return;
+    lastOpenId.current = openId;
+    const back = cameFrom.current;
+    window.scrollTo({ top: openId || itemGone ? 0 : back.scrollY, behavior: "instant" });
+    const target = openId ? titleRef.current : document.getElementById(limitedCardId(back.itemId));
+    target?.focus({ preventScroll: true });
+  }, [openId, itemGone]);
+
+  const openItem = (id: string) => {
+    cameFrom.current = { itemId: id, scrollY: window.scrollY };
+    setDone(null);
+    setTouched(false);
+    setSubmitError(null);
+    setServerFields({});
+    window.history.pushState(null, "", itemHref(id));
+  };
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -129,7 +179,7 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
         setSubmitError(created.error);
         return;
       }
-      setOrder(created.order);
+      setDone({ itemId: item.id, order: created.order });
       document.getElementById("limited-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
     } finally {
       setSubmitting(false);
@@ -137,7 +187,9 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
   };
 
   const reset = () => {
-    setOrder(null);
+    cameFrom.current = { itemId: "", scrollY: 0 };
+    window.history.replaceState(null, "", pageHref);
+    setDone(null);
     setSubmitError(null);
     setTouched(false);
     setAcceptedPreorder(false);
@@ -146,25 +198,66 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
   };
 
   return (
-    <section id="limited-panel" aria-labelledby="limited-panel-title" className="relative scroll-mt-20">
+    <section aria-labelledby="limited-title" className="relative">
       <Container>
-        <SectionHeading
-          as="h1"
-          id="limited-panel-title"
-          eyebrow={t.eyebrow}
-          title={
-            <>
-              {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
-            </>
-          }
-          description={t.description}
-        />
+        {item || order ? (
+          <a
+            href={pageHref}
+            onClick={(event) => {
+              if (!isPlainClick(event)) return;
+              event.preventDefault();
+              if (order) reset();
+              else window.history.pushState(null, "", pageHref);
+            }}
+            className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-xl text-sm font-semibold text-ink-700 transition-colors hover:text-ink-900"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            {t.allItems}
+          </a>
+        ) : (
+          <SectionHeading
+            as="h1"
+            id="limited-title"
+            eyebrow={t.eyebrow}
+            title={
+              <>
+                {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+              </>
+            }
+            description={t.description}
+          />
+        )}
 
-        <Reveal className="mt-10 overflow-clip rounded-[2rem] border border-brand-100 bg-white shadow-xl shadow-brand-900/5">
+        {/* Hidden, not removed: search and sorting are still there on the way back. */}
+        {!empty ? (
+          <div hidden={showPanel} className="mt-8 lg:mt-10">
+            {itemGone ? (
+              <p role="alert" className="mb-5 rounded-2xl bg-blush-100 px-4 py-3 text-sm font-medium text-ink-900">
+                {c.submitErrors.itemTaken}
+              </p>
+            ) : null}
+            <ItemGrid items={catalog.items} holds={holds} itemHref={itemHref} onOpen={openItem} />
+          </div>
+        ) : null}
+
+        {/* Always in the page: the back-to-top button watches this id for the buy bar. */}
+        <div
+          id="limited-panel"
+          hidden={!showPanel}
+          className={cn(
+            "scroll-mt-20 overflow-clip rounded-[2rem] border border-brand-100 bg-white shadow-xl shadow-brand-900/5",
+            empty && "mt-10",
+          )}
+        >
           <AnimatePresence mode="wait" initial={false}>
             {order ? (
-              <OrderSuccess key="success" order={order} onDone={reset} doneLabel={t.newOrder} />
-            ) : (
+              <div key="success">
+                <h1 id="limited-title" className="sr-only">
+                  {order.item[locale]}
+                </h1>
+                <OrderSuccess order={order} onDone={reset} doneLabel={t.newOrder} />
+              </div>
+            ) : showPanel ? (
               <m.div
                 key="form"
                 exit={{ opacity: 0, y: -12 }}
@@ -179,18 +272,10 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
                 >
                   <StoreClosedNotice show={closedMeanwhile} />
 
-                  <Step number={1} title={t.steps.item} error={errors.option ? t.pickItem : undefined}>
-                    <ItemPicker
-                      items={catalog.items}
-                      holds={holds}
-                      value={draft.itemId}
-                      onChange={(itemId) => update({ itemId })}
-                      invalid={Boolean(errors.option)}
-                    />
-                  </Step>
+                  {item ? <ChosenItem item={item} left={limitedLeft(item, holds)} titleRef={titleRef} /> : <NoItems />}
 
-                  <Step number={2} title={t.steps.trade}>
-                    <TradeWindow item={item} small={catalog.small} empty={empty} className="mb-5 lg:hidden" />
+                  <Step number={1} title={t.steps.trade}>
+                    <TradeWindow item={item} small={catalog.small} className="mb-5 lg:hidden" />
                     <TradeTerms
                       accepted={draft.terms}
                       onChange={(terms) => update({ terms })}
@@ -202,7 +287,7 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
 
                   {!empty ? (
                     <>
-                      <Step number={3} title={t.steps.account}>
+                      <Step number={2} title={t.steps.account}>
                         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                           <div className="min-w-0">
                             <Field
@@ -274,7 +359,7 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
                         </div>
                       </Step>
 
-                      <Step number={4} title={t.steps.payment} error={errorText(errors.payment)}>
+                      <Step number={3} title={t.steps.payment} error={errorText(errors.payment)}>
                         <PaymentPicker
                           name="limited-payment"
                           value={draft.paymentId}
@@ -299,7 +384,7 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
                 <aside className="hidden border-l border-brand-100 p-6 lg:block">
                   <div className="sticky top-24">
                     <h2 className="mb-3 font-semibold text-ink-900">{t.window.title}</h2>
-                    <TradeWindow item={item} small={catalog.small} empty={empty} />
+                    <TradeWindow item={item} small={catalog.small} />
                     {!empty ? (
                       <>
                         <dl className="mt-5 grid gap-3 text-sm">
@@ -331,7 +416,7 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
                     <div className="flex items-center gap-3">
                       {item ? <LimitedImage image={item.image} className="size-12" /> : null}
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs text-ink-500">{item?.name ?? t.window.pick}</p>
+                        <p className="truncate text-xs text-ink-500">{item?.name}</p>
                         <Total value={total} small />
                       </div>
                       <Button type="submit" form={formId} disabled={submitting}>
@@ -341,11 +426,43 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
                   </div>
                 ) : null}
               </m.div>
-            )}
+            ) : null}
           </AnimatePresence>
-        </Reveal>
+        </div>
       </Container>
     </section>
+  );
+}
+
+/** The item being ordered, at the top of its steps. */
+function ChosenItem({ item, left, titleRef }: { item: LimitedItem; left: number; titleRef: Ref<HTMLHeadingElement> }) {
+  const { locale, dict } = useI18n();
+  const t = dict.limited;
+  return (
+    <div className="flex items-center gap-4 sm:gap-5">
+      <LimitedImage image={item.image} className="size-24 rounded-2xl sm:size-32" />
+      <div className="min-w-0 flex-1">
+        <h1
+          ref={titleRef}
+          id="limited-title"
+          tabIndex={-1}
+          className="text-xl leading-tight font-bold break-words text-ink-900 outline-none sm:text-2xl"
+        >
+          {item.name}
+        </h1>
+        <p className="mt-1 flex items-center gap-1 text-sm text-ink-500 tabular-nums">
+          <RobuxIcon className="size-4" aria-hidden="true" />
+          <span className="sr-only">{interpolate(t.value, { amount: formatNumber(item.robux, locale) })}</span>
+          <span aria-hidden="true">{formatNumber(item.robux, locale)}</span>
+        </p>
+        <p className="mt-2 flex flex-wrap items-baseline gap-x-3">
+          <span className="text-xl font-extrabold text-ink-900 tabular-nums sm:text-2xl">{formatIDR(item.price)}</span>
+          <span className="text-sm font-medium text-ink-500 tabular-nums">
+            {interpolate(t.stock, { count: formatNumber(left, locale) })}
+          </span>
+        </p>
+      </div>
+    </div>
   );
 }
 

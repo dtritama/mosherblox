@@ -247,7 +247,6 @@ export const id = {
     titleHighlight: "dikirim lewat trade",
     description: "Pilih item, siapkan akunmu buat trade, lalu bayar. Admin kami yang kirim trade-nya ke akun Roblox kamu.",
     steps: {
-      item: "Pilih item Limited",
       trade: "Siapkan akunmu buat trade",
       account: "Data akun",
       payment: "Metode pembayaran",
@@ -255,6 +254,10 @@ export const id = {
     itemsLabel: "Item Limited yang dijual",
     searchLabel: "Cari item Limited",
     searchPlaceholder: "Cari nama item…",
+    sortLabel: "Urutkan item",
+    sorts: { store: "Pilihan toko", cheapest: "Harga termurah", priciest: "Harga termahal" },
+    available: "{count} item tersedia",
+    allItems: "Semua item Limited",
     noMatch: "Tidak ada item dengan nama “{query}”.",
     value: "Nilai item {amount} Robux",
     stock: "Stok {count}",
@@ -270,7 +273,6 @@ export const id = {
       title: "Isi trade-nya",
       get: "Kamu dapat",
       give: "Kamu kasih",
-      pick: "Pilih item dulu",
       any: "Item Limited pilihanmu",
       small: "1 small limited punyamu",
       smallHint: "Bebas yang mana, asal Limited buatan Roblox",
@@ -314,7 +316,6 @@ export const id = {
     },
     noPayment:
       "Harga di atas {amount} tidak bisa dibayar pakai {method}. Chat CS kami dulu ya, nanti dibantu cara bayarnya.",
-    pickItem: "Pilih itemnya dulu.",
     buy: "Beli item ini",
     newOrder: "Buat pesanan baru",
     orderNote:
