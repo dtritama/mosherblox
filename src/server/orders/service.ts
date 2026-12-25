@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, lt, lte, notExists, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, lt, lte, notExists, notInArray, or, sql } from "drizzle-orm";
 import { getPaymentMethod } from "@/data/payments";
 import { orderConfig } from "@/data/orders";
 import { getDb, schema } from "@/server/db";
@@ -119,27 +119,46 @@ function randomUniqueCode() {
 }
 
 /** Postgres "unique_violation" — a random order ID or pending total that is already taken. */
-function isUniqueViolation(error: unknown, constraint?: string) {
+function isUniqueViolation(error: unknown) {
   const cause = error instanceof Error && "cause" in error ? error.cause : error;
-  if (typeof cause !== "object" || cause === null || !("code" in cause) || cause.code !== "23505") return false;
-  return !constraint || ("constraint_name" in cause && cause.constraint_name === constraint);
+  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "23505";
 }
 
-/** Someone else's order already has this Limited item (one copy each). */
+/** Other orders have every copy of this Limited item. */
 export class ItemTakenError extends Error {}
 
-/** An unpaid order past its window must not keep a Limited item until the worker's next round. */
-async function expireOverdueHolder(optionId: string) {
-  const [holder] = await getDb()
+/** Any number, the same everywhere (with the item): one order at a time counts the copies and takes one. */
+const LIMITED_LOCK = 7_426_002;
+
+/** Inside the transaction that creates the order: two buyers can't both get the last copy. */
+async function takeLimitedItem(tx: Tx, optionId: string, stock: number) {
+  await tx.execute(sql`select pg_advisory_xact_lock(${LIMITED_LOCK}, hashtext(${optionId}))`);
+  const [taken] = await tx
+    .select({ copies: count() })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.productSlug, LIMITED_SLUG),
+        eq(orders.optionId, optionId),
+        notInArray(orders.status, ["failed", "expired"]),
+      ),
+    );
+  if (taken.copies >= stock) throw new ItemTakenError();
+}
+
+/** Unpaid orders past their window must not keep a Limited item until the worker's next round. */
+async function expireOverdueHolders(optionId: string) {
+  const holders = await getDb()
     .select()
     .from(orders)
-    .where(and(eq(orders.productSlug, LIMITED_SLUG), eq(orders.optionId, optionId), eq(orders.status, "pending")))
-    .limit(1);
-  if (!holder || !shouldExpire(holder, await latestPayment(getDb(), holder.id))) return;
-  try {
-    await transitionOrder(holder.id, "expired", { actor: "system", note: "Tidak dibayar sampai batas waktu" });
-  } catch (error) {
-    if (!(error instanceof OrderTransitionError)) throw error;
+    .where(and(eq(orders.productSlug, LIMITED_SLUG), eq(orders.optionId, optionId), eq(orders.status, "pending")));
+  for (const holder of holders) {
+    if (!shouldExpire(holder, await latestPayment(getDb(), holder.id))) continue;
+    try {
+      await transitionOrder(holder.id, "expired", { actor: "system", note: "Tidak dibayar sampai batas waktu" });
+    } catch (error) {
+      if (!(error instanceof OrderTransitionError)) throw error;
+    }
   }
 }
 
@@ -151,6 +170,7 @@ export async function createOrder(
     autoStock = false,
     login,
     note,
+    itemStock = 0,
   }: {
     expiryMinutes?: number;
     isPreorder?: boolean;
@@ -160,11 +180,14 @@ export async function createOrder(
     login?: (orderId: string) => typeof schema.orderLogins.$inferInsert;
     /** The buyer's note to the admin (Limited items), kept on the "created" event. */
     note?: string;
+    /** Limited items: copies ever offered (throws ItemTakenError when orders have them all). */
+    itemStock?: number;
   } = {},
 ): Promise<Order> {
   const db = getDb();
   const provider = providerFor(quote.paymentMethod, payTo);
-  if (quote.productSlug === LIMITED_SLUG && quote.optionId) await expireOverdueHolder(quote.optionId);
+  const limitedId = quote.productSlug === LIMITED_SLUG ? quote.optionId : null;
+  if (limitedId) await expireOverdueHolders(limitedId);
   // The order ID and unique code are random; on the rare clash with another order, roll again.
   // With 99 possible codes, re-roll generously before giving up.
   for (let attempt = 0; attempt < 20; attempt++) {
@@ -174,6 +197,7 @@ export async function createOrder(
     try {
       const [row, payment] = await db.transaction(async (tx) => {
         if (autoStock) await takeAutoStock(tx, quote.robuxAmount ?? 0);
+        if (limitedId) await takeLimitedItem(tx, limitedId, itemStock);
         const [created] = await tx
           .insert(orders)
           .values({
@@ -195,7 +219,6 @@ export async function createOrder(
       });
       return toOrder(row, payment);
     } catch (error) {
-      if (isUniqueViolation(error, "orders_limited_item_unique")) throw new ItemTakenError();
       if (!isUniqueViolation(error)) throw error;
     }
   }

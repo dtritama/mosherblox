@@ -10,7 +10,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { RobuxIcon } from "@/components/ui/robux-icon";
 import { formatIDR, formatNumber, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
-import { limitedState, type LimitedHolds, type LimitedItem } from "@/lib/limited-catalog";
+import { limitedLeft, limitedState, type LimitedHolds, type LimitedItem } from "@/lib/limited-catalog";
 import { cn, normalize } from "@/lib/utils";
 import { whatsappDigits } from "@/lib/validation";
 
@@ -117,8 +117,15 @@ export function ItemPicker({
                   <span className="sr-only">{interpolate(t.value, { amount: formatNumber(item.robux, locale) })}</span>
                   <span aria-hidden="true">{formatNumber(item.robux, locale)}</span>
                 </span>
-                <span className={cn("mt-1 block font-extrabold tabular-nums", off ? "text-ink-500" : "text-ink-900")}>
-                  {formatIDR(item.price)}
+                <span className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2">
+                  <span className={cn("font-extrabold tabular-nums", off ? "text-ink-500" : "text-ink-900")}>
+                    {formatIDR(item.price)}
+                  </span>
+                  {!off ? (
+                    <span className="text-xs font-medium text-ink-500 tabular-nums">
+                      {interpolate(t.stock, { count: formatNumber(limitedLeft(item, holds), locale) })}
+                    </span>
+                  ) : null}
                 </span>
                 {/* On the card's top edge, like the badges on the Robux amounts. */}
                 {off || item.tag ? (

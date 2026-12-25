@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, count, desc, eq, notInArray } from "drizzle-orm";
 import { cacheLife, cacheTag } from "next/cache";
 import { LIMITED_SLUG } from "@/data/limiteds";
 import {
@@ -68,29 +68,36 @@ export interface LimitedOrderRef {
   state: "held" | "sold";
 }
 
-/** The order that has each item now (failed and expired orders let go of it). For the admin page. */
-export async function getLimitedOrders(): Promise<Record<string, LimitedOrderRef>> {
+/** The orders that have a copy of each item, newest first (failed and expired ones gave it back). For the admin page. */
+export async function getLimitedOrders(): Promise<Record<string, LimitedOrderRef[]>> {
   const rows = await getDb()
     .select({ optionId: orders.optionId, orderId: orders.id, status: orders.status })
     .from(orders)
-    .where(and(eq(orders.productSlug, LIMITED_SLUG), notInArray(orders.status, ["failed", "expired"])));
-  return Object.fromEntries(
-    rows.flatMap((row) =>
-      row.optionId
-        ? [[row.optionId, { orderId: row.orderId, state: row.status === "pending" ? "held" : "sold" } as const]]
-        : [],
-    ),
-  );
+    .where(and(eq(orders.productSlug, LIMITED_SLUG), notInArray(orders.status, ["failed", "expired"])))
+    .orderBy(desc(orders.createdAt));
+  const byItem: Record<string, LimitedOrderRef[]> = {};
+  for (const { optionId, orderId, status } of rows) {
+    if (optionId) (byItem[optionId] ??= []).push({ orderId, state: status === "pending" ? "held" : "sold" });
+  }
+  return byItem;
 }
 
-/** The same without order IDs, for buyers. The worker expires orders on its own, hence the short life. */
+/** How many copies orders have, for buyers. The worker expires orders on its own, hence the short life. */
 export async function getLimitedHolds(): Promise<LimitedHolds> {
   "use cache";
   cacheTag(LIMITEDS_TAG);
   cacheLife({ stale: 300, revalidate: 30, expire: 300 });
   try {
-    const taken = await getLimitedOrders();
-    return Object.fromEntries(Object.entries(taken).map(([id, { state }]) => [id, state]));
+    const rows = await getDb()
+      .select({ optionId: orders.optionId, status: orders.status, copies: count() })
+      .from(orders)
+      .where(and(eq(orders.productSlug, LIMITED_SLUG), notInArray(orders.status, ["failed", "expired"])))
+      .groupBy(orders.optionId, orders.status);
+    const holds: LimitedHolds = {};
+    for (const { optionId, status, copies } of rows) {
+      if (optionId) (holds[optionId] ??= { held: 0, sold: 0 })[status === "pending" ? "held" : "sold"] += copies;
+    }
+    return holds;
   } catch (error) {
     console.warn("[limiteds] holds unknown:", error instanceof Error ? error.message : error);
     return {};

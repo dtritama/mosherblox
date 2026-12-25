@@ -66,6 +66,7 @@ async function create(
   catalog?: CatalogSources,
   /** Limited items: the buyer's note to the admin. */
   note?: string,
+  itemStock?: number,
 ): Promise<CreateOrderResult> {
   // Closed by the owner: only as a pre-order the buyer agreed to (a page opened before shows the
   // disclaimer after this error). Open again meanwhile = a normal order, whatever the page showed.
@@ -116,6 +117,7 @@ async function create(
       isPreorder,
       autoStock: kind === "robux" && settings.robuxStockAuto,
       note,
+      itemStock,
       ...(login ? { login: (orderId: string) => sealLogin(orderId, login.data, image) } : {}),
     });
     // Optional ping for every new order (DISCORD_NOTIFY_NEW_ORDERS=1); after the response is sent.
@@ -300,7 +302,8 @@ export async function createLimitedOrderAction(input: LimitedOrderInput): Promis
     }),
   ]);
   if (payment === "unavailable" || !limiteds) return { ok: false, error: "unavailable" };
-  if (limiteds.items.find((item) => item.id === itemId)?.soldOut) return { ok: false, error: "soldOut" };
+  const item = limiteds.items.find((entry) => entry.id === itemId);
+  if (item?.soldOut) return { ok: false, error: "soldOut" };
   const catalog: CatalogSources = { limiteds: limiteds.items };
   const quote = quoteProductOrder(
     {
@@ -325,8 +328,9 @@ export async function createLimitedOrderAction(input: LimitedOrderInput): Promis
     undefined,
     catalog,
     cleanLimitedNote(raw.note),
+    item?.stock,
   );
-  // The item is taken now (by this order or by someone else's): show that to everyone.
+  // One copy less now (this order's or someone else's): show that to everyone.
   if (result.ok || result.error === "itemTaken") updateTag(LIMITEDS_TAG);
   return result;
 }

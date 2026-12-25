@@ -3,14 +3,20 @@
 import { updateTag } from "next/cache";
 import { parseLimitedCatalog, parseRobloxAssetId, type LimitedCatalog, type LimitedIssue } from "@/lib/limited-catalog";
 import { requireAdmin } from "@/server/auth/admin";
-import { getLimitedCatalogForEditor, LIMITEDS_TAG, saveLimitedCatalog } from "@/server/limiteds";
+import {
+  getLimitedCatalogForEditor,
+  getLimitedOrders,
+  LIMITEDS_TAG,
+  saveLimitedCatalog,
+  type LimitedOrderRef,
+} from "@/server/limiteds";
 import { saveGamepassImage } from "@/server/payments/proof-storage";
 import { downloadRobloxPicture, fetchRobloxLimited, type RobloxLimited } from "@/server/roblox/limiteds";
 
 /** /admin/limited: saves both lists at once. Owner only (prices buyers pay). Pictures: uploadGamepassImageAction. */
 
 export type LimitedSaveResult =
-  | { ok: true; updatedAt: string; catalog: LimitedCatalog }
+  | { ok: true; updatedAt: string; catalog: LimitedCatalog; orders: Record<string, LimitedOrderRef[]> }
   | { ok: false; error: "forbidden" | "invalid" | "stale" | "unavailable"; issues?: LimitedIssue[] };
 
 /** `baseUpdatedAt`: when the lists the editor started from were saved. Saved in between by someone else → "stale". */
@@ -29,8 +35,8 @@ export async function saveLimitedCatalogAction(
     }
     await saveLimitedCatalog(parsed.catalog, admin.id);
     updateTag(LIMITEDS_TAG);
-    const saved = await getLimitedCatalogForEditor();
-    return { ok: true, updatedAt: saved.meta?.updatedAt ?? new Date().toISOString(), catalog: saved.catalog };
+    const [saved, orders] = await Promise.all([getLimitedCatalogForEditor(), getLimitedOrders()]);
+    return { ok: true, updatedAt: saved.meta?.updatedAt ?? new Date().toISOString(), catalog: saved.catalog, orders };
   } catch (error) {
     console.error("[admin] limited catalog save failed", error);
     return { ok: false, error: "unavailable" };

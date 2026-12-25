@@ -1,17 +1,6 @@
 "use client";
 
-import {
-  ArrowDown,
-  ArrowUp,
-  Download,
-  ExternalLink,
-  Loader2,
-  Plus,
-  RefreshCw,
-  RotateCcw,
-  Trash2,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowUp, Download, ExternalLink, Loader2, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useRef, useState, useTransition, type ReactNode } from "react";
@@ -25,6 +14,7 @@ import { orderConfig } from "@/data/orders";
 import { interpolate } from "@/i18n/format";
 import { PRODUCT_TAGS } from "@/lib/gamepass-catalog";
 import {
+  assetIdFromLimitedId,
   LIMITED_LIMITS,
   parseLimitedCatalog,
   parseRobloxAssetId,
@@ -48,6 +38,9 @@ const iconButton =
 const quietButton =
   "inline-flex h-11 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold text-ink-700 transition-colors enabled:hover:bg-brand-50 enabled:hover:text-ink-900 active:scale-[0.97] disabled:opacity-50";
 
+/** Order links shown per item; the rest is a number. */
+const SHOWN_ORDERS = 3;
+
 type ListKey = "items" | "small";
 
 /** One row of either list. `robux` = the item's value, or the small limited's RAP. */
@@ -60,6 +53,10 @@ interface Row {
   name: string;
   robux: string;
   price: string;
+  /** Copies left to sell, as typed. */
+  stock: string;
+  /** Copies orders had when the row was loaded: saved stock = left + taken, so an order made meanwhile still counts. */
+  taken: number;
   image: string;
   tag: string;
   soldOut: boolean;
@@ -77,13 +74,17 @@ const emptyRow = (): Row => ({
   name: "",
   robux: "",
   price: "",
+  stock: "1",
+  taken: 0,
   image: "",
   tag: "",
   soldOut: false,
 });
 
 // Keys from saved ids, so the server and the browser render the same DOM ids.
-const toDrafts = (catalog: LimitedCatalog): Drafts => ({
+type ItemOrders = Record<string, LimitedOrderRef[]>;
+
+const toDrafts = (catalog: LimitedCatalog, orders: ItemOrders): Drafts => ({
   items: catalog.items.map((item) => ({
     key: item.id,
     id: item.id,
@@ -91,6 +92,8 @@ const toDrafts = (catalog: LimitedCatalog): Drafts => ({
     name: item.name,
     robux: String(item.robux),
     price: String(item.price),
+    stock: String(Math.max(0, item.stock - (orders[item.id]?.length ?? 0))),
+    taken: orders[item.id]?.length ?? 0,
     image: item.image ?? "",
     tag: item.tag ?? "",
     soldOut: item.soldOut ?? false,
@@ -102,11 +105,16 @@ const toDrafts = (catalog: LimitedCatalog): Drafts => ({
     name: item.name,
     robux: String(item.rap),
     price: "",
+    stock: "",
+    taken: 0,
     image: item.image ?? "",
     tag: item.tag ?? "",
     soldOut: false,
   })),
 });
+
+/** Another Roblox item typed in the row becomes a new product: the old orders are not about it. */
+const takenOf = (row: Row) => (assetIdFromLimitedId(row.id) === parseRobloxAssetId(row.asset) ? row.taken : 0);
 
 const toPayload = ({ items, small }: Drafts) => ({
   items: items.map((row) => ({
@@ -115,6 +123,7 @@ const toPayload = ({ items, small }: Drafts) => ({
     name: row.name,
     robux: row.robux,
     price: row.price,
+    stock: row.stock === "" ? "" : Number(row.stock) + takenOf(row),
     image: row.image,
     tag: row.tag,
     soldOut: row.soldOut,
@@ -138,14 +147,14 @@ export function LimitedEditor({
   owner,
 }: {
   catalog: LimitedCatalog;
-  /** Which order has an item now, by item id. */
-  orders: Record<string, LimitedOrderRef>;
+  /** The orders that have copies of an item, by item id. */
+  orders: ItemOrders;
   updatedAt: string | null;
   owner: boolean;
 }) {
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
-  const [initial, setInitial] = useState(() => toDrafts(catalog));
+  const [initial, setInitial] = useState(() => toDrafts(catalog, orders));
   const [drafts, setDrafts] = useState(initial);
   const [base, setBase] = useState(updatedAt);
   const [issues, setIssues] = useState<LimitedIssue[] | null>(null);
@@ -279,7 +288,7 @@ export function LimitedEditor({
         setMessage({ tone: "error", text: result ? g[result.error] : g.unavailable });
         return;
       }
-      const saved = toDrafts(result.catalog);
+      const saved = toDrafts(result.catalog, result.orders);
       setInitial(saved);
       setDrafts(saved);
       setIssues(null);
@@ -308,7 +317,8 @@ export function LimitedEditor({
             const label = row.name || (forSale ? t.newItem : t.newSmall);
             const error = (...codes: LimitedError[]) =>
               live.find((issue) => issue.list === list && issue.index === index && codes.includes(issue.error))?.error;
-            const taken = forSale ? orders[row.id] : undefined;
+            const taken = forSale && takenOf(row) > 0 ? (orders[row.id] ?? []) : [];
+            const off = row.soldOut || Number(row.stock) === 0;
             const rowNote = notes[row.key];
             const assetId = parseRobloxAssetId(row.asset);
             return (
@@ -322,24 +332,31 @@ export function LimitedEditor({
                   <div className="min-w-0 flex-1">
                     <p className="font-bold break-words text-ink-900">{label}</p>
                     <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                      {taken ? (
-                        <Link
-                          href={`/admin/orders/${taken.orderId}`}
-                          className={cn(
-                            "inline-flex min-h-6 items-center rounded-full px-2.5 font-semibold underline-offset-2 hover:underline",
-                            taken.state === "held" ? "bg-blush-100 text-blush-800" : "bg-coal text-snow",
-                          )}
-                        >
-                          {interpolate(taken.state === "held" ? t.held : t.sold, { id: taken.orderId })}
-                        </Link>
-                      ) : forSale ? (
+                      {forSale ? (
                         <span
                           className={cn(
                             "inline-flex min-h-6 items-center rounded-full px-2.5 font-semibold",
-                            row.soldOut ? "bg-blush-100 text-blush-800" : "bg-brand-100 text-brand-800",
+                            off ? "bg-blush-100 text-blush-800" : "bg-brand-100 text-brand-800",
                           )}
                         >
-                          {row.soldOut ? t.off : t.available}
+                          {off ? t.off : t.available}
+                        </span>
+                      ) : null}
+                      {taken.slice(0, SHOWN_ORDERS).map((order) => (
+                        <Link
+                          key={order.orderId}
+                          href={`/admin/orders/${order.orderId}`}
+                          className={cn(
+                            "inline-flex min-h-6 items-center rounded-full px-2.5 font-semibold underline-offset-2 hover:underline",
+                            order.state === "held" ? "bg-blush-100 text-blush-800" : "bg-coal text-snow",
+                          )}
+                        >
+                          {interpolate(order.state === "held" ? t.held : t.sold, { id: order.orderId })}
+                        </Link>
+                      ))}
+                      {taken.length > SHOWN_ORDERS ? (
+                        <span className="text-ink-500">
+                          {interpolate(t.moreOrders, { count: taken.length - SHOWN_ORDERS })}
                         </span>
                       ) : null}
                       {assetId ? (
@@ -465,7 +482,34 @@ export function LimitedEditor({
                       />
                     </div>
                   ) : null}
-                  <div className="lg:col-span-3">
+                  {forSale ? (
+                    <div className="lg:col-span-2">
+                      <Field label={t.fields.stock} error={error("stock")}>
+                        {(props) => (
+                          <input
+                            {...props}
+                            type="text"
+                            inputMode="numeric"
+                            value={row.stock}
+                            onChange={(event) =>
+                              edit(list, row.key, {
+                                stock: event.target.value
+                                  .replace(/\D/g, "")
+                                  .replace(/^0+(?=\d)/, "")
+                                  .slice(0, String(LIMITED_LIMITS.left).length),
+                              })
+                            }
+                            className={cn(
+                              control,
+                              "tabular-nums",
+                              props["aria-invalid"] ? "border-blush-500" : "border-brand-100",
+                            )}
+                          />
+                        )}
+                      </Field>
+                    </div>
+                  ) : null}
+                  <div className={forSale ? "lg:col-span-2" : "lg:col-span-3"}>
                     <Field label={g.fields.tag}>
                       {(props) => (
                         <select
@@ -487,30 +531,16 @@ export function LimitedEditor({
                     </Field>
                   </div>
                   {forSale ? (
-                    <div className="flex items-end lg:col-span-3">
-                      {taken ? (
-                        taken.state === "sold" && owner ? (
-                          <button
-                            type="button"
-                            // A new id = a new copy to sell; the old order keeps the old one.
-                            onClick={() => edit(list, row.key, { id: "", soldOut: false })}
-                            className={quietButton}
-                          >
-                            <RotateCcw className="size-4" aria-hidden="true" />
-                            {t.sellAgain}
-                          </button>
-                        ) : null
-                      ) : (
-                        <label className="flex h-11 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-900">
-                          <input
-                            type="checkbox"
-                            checked={row.soldOut}
-                            onChange={(event) => edit(list, row.key, { soldOut: event.target.checked })}
-                            className="size-5 accent-brand-500"
-                          />
-                          {t.fields.soldOut}
-                        </label>
-                      )}
+                    <div className="flex items-end lg:col-span-2">
+                      <label className="flex h-11 cursor-pointer items-center gap-2.5 text-sm font-medium text-ink-900">
+                        <input
+                          type="checkbox"
+                          checked={row.soldOut}
+                          onChange={(event) => edit(list, row.key, { soldOut: event.target.checked })}
+                          className="size-5 accent-brand-500"
+                        />
+                        {t.fields.soldOut}
+                      </label>
                     </div>
                   ) : null}
                 </div>

@@ -1,0 +1,2 @@
+DROP INDEX "orders_limited_item_unique";--> statement-breakpoint
+CREATE INDEX "orders_limited_item_idx" ON "orders" USING btree ("option_id") WHERE "orders"."product_slug" = 'limited_item' AND "orders"."status" NOT IN ('failed', 'expired');

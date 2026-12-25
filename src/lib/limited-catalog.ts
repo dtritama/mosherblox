@@ -7,9 +7,10 @@ import type { Product, ProductTag } from "@/types";
  * for sale and the small limiteds a buyer can give back ("item tumbal": a Roblox trade needs an item from
  * both sides). Saved together as one row in `settings` (key below); parsed again on every read.
  *
- * One item for sale = ONE copy. Its id is what an order points at (`orders.option_id`), and the database
- * lets only one open or finished order have it (index `orders_limited_item_unique`); a failed or expired
- * order frees it. A second copy of the same item is a second row with its own id.
+ * Stock: `stock` counts every copy ever offered under an item's id, and each open or finished order
+ * (`orders.option_id`) takes one; a failed or expired order gives it back. What is left = stock - taken
+ * (`limitedLeft`), checked under a lock when an order is created. The admin only sees and types what is
+ * left, so selling never rewrites the catalog.
  */
 
 export const LIMITED_CATALOG_KEY = "catalog.limiteds";
@@ -21,6 +22,10 @@ export const LIMITED_LIMITS = {
   /** Orders store whole rupiah in a 32-bit integer. */
   price: 1_000_000_000,
   robux: 1_000_000_000,
+  /** Copies left, as typed by the owner. */
+  left: 999,
+  /** Copies ever offered under one id (left + ordered). */
+  stock: 1_000_000,
 } as const;
 
 export const SMALL_TAGS = ["popular", "cheapest", "event"] as const;
@@ -35,6 +40,8 @@ export interface LimitedItem {
   robux: number;
   /** Selling price in IDR. */
   price: number;
+  /** Copies ever offered, ordered ones included. Shown to people: `limitedLeft()`. */
+  stock: number;
   image?: string;
   tag?: ProductTag;
   /** Switched off by the owner (stays visible, can't be bought). */
@@ -60,14 +67,24 @@ export const defaultLimitedCatalog: LimitedCatalog = {
   small: defaultSmallLimiteds.map((item) => ({ ...item })),
 };
 
-/** held = in an unpaid order; sold = paid or delivered; soldOut = switched off by the owner. */
+/** Nothing left: held = the last copy is in an unpaid order, sold = all paid or delivered. soldOut = switched off or no stock. */
 export type LimitedState = "available" | "held" | "sold" | "soldOut";
 
-/** Items taken by an order, by item id (server/limiteds.ts). */
-export type LimitedHolds = Record<string, "held" | "sold">;
+/** Copies taken by orders, by item id (server/limiteds.ts): held = unpaid, sold = paid or delivered. */
+export type LimitedHolds = Record<string, { held: number; sold: number }>;
 
-export const limitedState = (item: LimitedItem, holds: LimitedHolds): LimitedState =>
-  holds[item.id] ?? (item.soldOut ? "soldOut" : "available");
+export const limitedTaken = (id: string, holds: LimitedHolds) => (holds[id]?.held ?? 0) + (holds[id]?.sold ?? 0);
+
+/** Copies a buyer can still order. */
+export const limitedLeft = (item: LimitedItem, holds: LimitedHolds) =>
+  Math.max(0, item.stock - limitedTaken(item.id, holds));
+
+export function limitedState(item: LimitedItem, holds: LimitedHolds): LimitedState {
+  if (item.soldOut) return "soldOut";
+  if (limitedLeft(item, holds) > 0) return "available";
+  const taken = holds[item.id];
+  return taken?.held ? "held" : taken?.sold ? "sold" : "soldOut";
+}
 
 /** What a buyer has to have ready before a trade; every one must be ticked (checked on the server too). */
 export const TRADE_TERMS = ["plus", "small", "settings"] as const;
@@ -114,7 +131,7 @@ const BUILTIN_IMAGES: ReadonlySet<string> = new Set(defaultSmallLimiteds.map((it
 export const limitedImageUrl = (file: string) =>
   BUILTIN_IMAGES.has(file) ? `/limiteds/${file}` : gamepassImageUrl(file);
 
-export type LimitedError = "tooMany" | "asset" | "name" | "price" | "robux" | "duplicate";
+export type LimitedError = "tooMany" | "asset" | "name" | "price" | "robux" | "stock" | "duplicate";
 
 export interface LimitedIssue {
   list: "items" | "small";
@@ -155,10 +172,13 @@ export function parseLimitedCatalog(
     const name = cleanName(row.name);
     const robux = whole(row.robux);
     const price = whole(row.price);
+    // Lists saved before there was a quantity: one copy per row.
+    const stock = row.stock === undefined ? 1 : whole(row.stock);
     if (assetId === null) add("asset");
     if (!name) add("name");
     if (!inRange(robux, LIMITED_LIMITS.robux)) add("robux");
     if (!inRange(price, LIMITED_LIMITS.price)) add("price");
+    if (!(stock >= 0 && stock <= LIMITED_LIMITS.stock)) add("stock");
     let id = typeof row.id === "string" ? row.id : "";
     // Another Roblox item in the same row is another product: old orders must not block or describe it.
     if (assetIdFromLimitedId(id) !== assetId || ids.has(id)) id = `limited-${assetId ?? 0}-${randomHex()}`;
@@ -171,6 +191,7 @@ export function parseLimitedCatalog(
       name,
       robux,
       price,
+      stock,
       ...(image ? { image } : {}),
       ...(tag ? { tag } : {}),
       ...(row.soldOut === true ? { soldOut: true as const } : {}),

@@ -404,7 +404,7 @@ export const adminCopy = {
     noTransferLink: "Tambah di Pembayaran",
     itemsTitle: "Item yang dijual",
     itemsText:
-      "Satu baris = satu item, cuma bisa dibeli satu orang. Punya dua? Tambahkan dua baris. Kalau pesanannya gagal atau kedaluwarsa, item otomatis dijual lagi.",
+      "Stok = jumlah yang masih bisa dijual, di luar pesanan yang sudah ada. Berkurang otomatis tiap ada pesanan, dan balik lagi kalau pesanannya gagal atau kedaluwarsa. Satu pesanan = satu item.",
     itemsEmpty: "Belum ada item. Halaman Limited di toko menampilkan ajakan untuk chat CS.",
     addItem: "Tambah item",
     newItem: "Item baru",
@@ -419,7 +419,7 @@ export const adminCopy = {
     off: "Stok habis",
     held: "Dipesan · {id}",
     sold: "Terjual · {id}",
-    sellAgain: "Jual lagi",
+    moreOrders: "+{count} pesanan lain",
     rapUpdate: "Perbarui semua RAP",
     rapUpdating: "Memperbarui…",
     rapUpdated: "RAP sudah sama dengan Roblox. Simpan kalau ada yang berubah.",
@@ -429,6 +429,7 @@ export const adminCopy = {
       name: "Nama item",
       robux: "Nilai (Robux)",
       rap: "RAP (Robux)",
+      stock: "Stok",
       soldOut: "Stok habis",
     },
     smallTags: { popular: "Paling sering dipakai", cheapest: "Paling murah", event: "Item event" },
@@ -450,6 +451,7 @@ export const adminCopy = {
       name: "Isi nama item.",
       price: "Harga jual harus angka 1 sampai 1 miliar.",
       robux: "Isi angka Robux 1 atau lebih.",
+      stock: "Isi stok 0 sampai 999.",
       duplicate: "Item ini sudah ada di daftar.",
     },
     order: {

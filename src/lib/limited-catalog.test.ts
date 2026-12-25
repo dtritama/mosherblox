@@ -11,6 +11,7 @@ import {
   LIMITED_LIMITS,
   LIMITED_NOTE_MAX,
   limitedImageUrl,
+  limitedLeft,
   limitedState,
   parseLimitedCatalog,
   parseRobloxAssetId,
@@ -82,11 +83,25 @@ test("unknown pictures and tags are dropped", () => {
   assert.equal(row.soldOut, undefined);
 });
 
-test("an order decides the state before the owner's switch", () => {
-  const row = parsed({ items: [{ ...item, soldOut: true }] }).items[0];
-  assert.equal(limitedState(row, {}), "soldOut");
-  assert.equal(limitedState(row, { [row.id]: "held" }), "held");
-  assert.equal(limitedState({ ...row, soldOut: undefined }, {}), "available");
+test("stock: one copy when none was saved, zero allowed, nonsense refused", () => {
+  assert.equal(parsed({ items: [item] }).items[0].stock, 1);
+  assert.equal(parsed({ items: [{ ...item, stock: 0 }] }).items[0].stock, 0);
+  for (const stock of ["", -1, 1.5, null, "x", LIMITED_LIMITS.stock + 1]) {
+    assert.deepEqual(errors({ items: [{ ...item, stock }] }), ["items.0.stock"], String(stock));
+  }
+});
+
+test("orders take copies; the state follows what is left", () => {
+  const row = parsed({ items: [{ ...item, stock: 3 }] }).items[0];
+  const holds = (held: number, sold: number) => ({ [row.id]: { held, sold } });
+  assert.equal(limitedLeft(row, {}), 3);
+  assert.equal(limitedLeft(row, holds(1, 1)), 1);
+  assert.equal(limitedLeft(row, holds(0, 9)), 0);
+  assert.equal(limitedState(row, holds(1, 1)), "available");
+  assert.equal(limitedState(row, holds(1, 2)), "held");
+  assert.equal(limitedState(row, holds(0, 3)), "sold");
+  assert.equal(limitedState({ ...row, stock: 0 }, {}), "soldOut");
+  assert.equal(limitedState({ ...row, soldOut: true }, {}), "soldOut");
 });
 
 test("every trade requirement must be accepted", () => {

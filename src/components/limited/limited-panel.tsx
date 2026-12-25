@@ -179,12 +179,7 @@ export function LimitedPanel({ catalog, holds }: { catalog: LimitedCatalog; hold
                 >
                   <StoreClosedNotice show={closedMeanwhile} />
 
-                  <Step
-                    number={1}
-                    title={t.steps.item}
-                    error={errors.option ? t.pickItem : undefined}
-                    aside={empty ? undefined : t.oneCopy}
-                  >
+                  <Step number={1} title={t.steps.item} error={errors.option ? t.pickItem : undefined}>
                     <ItemPicker
                       items={catalog.items}
                       holds={holds}

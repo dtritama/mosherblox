@@ -175,8 +175,8 @@ export const orders = pgTable(
       .on(sql`coalesce(${t.groupTotal}, ${t.total})`)
       .where(sql`${t.status} = 'pending' AND (${t.groupId} IS NULL OR ${t.groupId} = ${t.id})`),
     index("orders_group_idx").on(t.groupId),
-    // A Limited item is a single copy: only one order can have it, until that order fails or expires.
-    uniqueIndex("orders_limited_item_unique")
+    // Limited items: copies taken per item, counted when an order is created (server/orders/service.ts).
+    index("orders_limited_item_idx")
       .on(t.optionId)
       .where(sql`${t.productSlug} = 'limited_item' AND ${t.status} NOT IN ('failed', 'expired')`),
     check("orders_money_check", sql`${t.subtotal} >= 0 AND ${t.fee} >= 0 AND ${t.uniqueCode} >= 0`),
