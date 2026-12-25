@@ -116,6 +116,15 @@ export function ItemGrid({
             />
           </m.li>
         ))}
+        {/* Always last, also when a search finds nothing. */}
+        <m.li
+          initial={{ opacity: 0, y: 20, scale: 0.96 }}
+          whileInView={{ opacity: 1, y: 0, scale: 1 }}
+          viewport={{ once: true, margin: "0px 0px -40px 0px" }}
+          transition={{ duration: 0.45, delay: Math.min(cards.length, 8) * 0.05 }}
+        >
+          <AskCard />
+        </m.li>
       </ul>
       {cards.some(({ state }) => state === "held") ? <p className="mt-5 text-xs text-ink-500">{t.heldHint}</p> : null}
     </div>
@@ -225,6 +234,38 @@ function ItemCard({
   );
 }
 
+/** Looking for something else: opens a WhatsApp chat with CS, the message already started. */
+function AskCard() {
+  const { dict } = useI18n();
+  const { contact } = useStoreSettings();
+  const t = dict.limited.ask;
+  const tilt = useTilt(8);
+  return (
+    <m.a
+      {...tilt}
+      whileTap={{ scale: 0.97 }}
+      href={askUrl(contact.whatsapp, dict.limited.empty.message)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group flex h-full min-h-64 flex-col rounded-3xl bg-brand-400 p-4 text-coal shadow-sm transition-shadow duration-300 will-change-transform outline-none hover:shadow-2xl hover:shadow-brand-300/30 focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white sm:p-5"
+    >
+      <span className="grid size-12 place-items-center rounded-2xl bg-coal text-snow transition-transform duration-500 motion-safe:group-hover:scale-110 motion-safe:group-hover:-rotate-6">
+        <MessageCircle className="size-6" aria-hidden="true" />
+      </span>
+      <span className="mt-auto pt-6 text-lg leading-tight font-bold sm:text-xl">{t.title}</span>
+      <span className="mt-2 text-sm leading-snug">{t.text}</span>
+      <span className="mt-4 inline-flex items-center gap-1 text-sm font-bold underline decoration-2 underline-offset-4">
+        {t.action}
+        <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+        <span className="sr-only">{dict.contact.newTab}</span>
+      </span>
+    </m.a>
+  );
+}
+
+const askUrl = (whatsapp: string, message: string) =>
+  `https://wa.me/${whatsappDigits(whatsapp)}?text=${encodeURIComponent(message)}`;
+
 /** Nothing for sale right now: ask for an item on WhatsApp. */
 export function NoItems() {
   const { dict } = useI18n();
@@ -235,7 +276,7 @@ export function NoItems() {
       <p className="font-bold text-ink-900">{t.title}</p>
       <p className="mt-1 max-w-lg text-sm text-ink-500">{t.text}</p>
       <a
-        href={`https://wa.me/${whatsappDigits(contact.whatsapp)}?text=${encodeURIComponent(t.message)}`}
+        href={askUrl(contact.whatsapp, t.message)}
         target="_blank"
         rel="noopener noreferrer"
         className={buttonVariants({ className: "mt-4" })}

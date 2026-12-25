@@ -264,6 +264,11 @@ export const id = {
     states: { held: "Lagi dipesan", sold: "Terjual", soldOut: "Stok habis" },
     heldHint: "Item yang lagi dipesan muncul lagi kalau pesanannya nggak dibayar.",
     viewOnRoblox: "Lihat di Roblox",
+    ask: {
+      title: "Cari item Limited lain?",
+      text: "Tanya CS kami, siapa tahu itemnya bisa dicarikan.",
+      action: "Chat CS",
+    },
     empty: {
       title: "Belum ada item Limited yang dijual",
       text: "Lagi cari item tertentu? Tanya CS kami, siapa tahu bisa dicarikan. Sambil nunggu, siapkan dulu syarat trade di bawah.",

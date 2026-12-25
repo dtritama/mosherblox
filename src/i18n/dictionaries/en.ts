@@ -260,6 +260,11 @@ export const en: Dictionary = {
     states: { held: "On hold", sold: "Sold", soldOut: "Sold out" },
     heldHint: "An item on hold comes back if its order isn't paid.",
     viewOnRoblox: "View on Roblox",
+    ask: {
+      title: "Looking for another Limited?",
+      text: "Ask our support, we may be able to find it for you.",
+      action: "Chat with us",
+    },
     empty: {
       title: "No Limited items for sale yet",
       text: "Looking for a certain item? Ask our support, we may be able to find it. Meanwhile, get the trade requirements below ready.",
