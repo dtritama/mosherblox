@@ -49,7 +49,9 @@ export type OrderErrorCode =
   /** Roblox Plus: a typed backup code isn't 6–12 letters/digits. */
   | "invalidBackupCode"
   /** Roblox Plus: the backup code photo is too big or not an image. */
-  | "codesImageInvalid";
+  | "codesImageInvalid"
+  /** Limited items: not every trade requirement ticked. */
+  | "confirmTrade";
 
 export type AccountFieldType = "username" | "email";
 

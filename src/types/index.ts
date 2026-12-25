@@ -68,7 +68,7 @@ export interface PaymentMethod {
   availability: PaymentAvailability;
 }
 
-export type NavKey = "robux" | "plus" | "gamepass" | "shop" | "deals" | "leaderboard" | "reviews" | "faq" | "checkOrder";
+export type NavKey = "robux" | "plus" | "gamepass" | "limited" | "shop" | "deals" | "leaderboard" | "reviews" | "faq" | "checkOrder";
 
 export interface NavItem {
   /** Key into `dict.nav.items`. */

@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Field, inputClass, SummaryRow } from "@/components/checkout/form-parts";
 import { PreorderNote } from "@/components/checkout/preorder";
 import { PaymentStep } from "@/components/checkout/payment-step";
+import { LimitedNote } from "@/components/orders/limited-note";
 import { GroupMembers } from "@/components/orders/group-members";
 import { ReviewForm } from "@/components/orders/review-form";
 import { PhoneInput } from "@/components/checkout/phone-input";
@@ -280,6 +281,7 @@ function OrderResult({
             : t.statusDescription[result.status]}
         </p>
         <PreorderNote order={result} className="mt-3" />
+        <LimitedNote order={result} className="mt-3" />
         {!failed && result.status !== "completed" ? (
           <p className="mt-2 flex items-center gap-2 text-xs font-medium text-ink-500">
             <span aria-hidden="true" className={cn("size-2 rounded-full", online ? "bg-brand-500" : "bg-blush-500")} />

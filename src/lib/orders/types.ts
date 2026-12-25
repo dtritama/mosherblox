@@ -1,6 +1,7 @@
 import type { LocalizedText } from "@/i18n/config";
 import type { RobuxMethodId } from "@/data/robux";
 import type { PayTo } from "@/lib/payment-methods";
+import type { TradeTerm } from "@/lib/limited-catalog";
 import type { OrderErrorCode } from "@/lib/validation";
 
 /** Mirrors the `order_status` enum in the database (src/server/db/schema.ts). */
@@ -19,6 +20,8 @@ export interface Order {
   claimUntil: string;
   /** Made while the store was closed: processed after it opens again. */
   isPreorder: boolean;
+  /** A Roblox Limited item: an admin sends it as a Roblox trade the buyer has to accept. */
+  isLimited: boolean;
   product: string;
   item: LocalizedText;
   /** Roblox username or email (for vouchers). */
@@ -110,6 +113,20 @@ export interface PlusOrderInput {
   acceptedPreorder: boolean;
 }
 
+/** A Roblox Limited item (/limited), sent by trade. */
+export interface LimitedOrderInput {
+  itemId: string;
+  account: string;
+  whatsapp: string;
+  paymentId: string;
+  confirmedAccount: boolean;
+  /** The trade requirements the buyer ticked (TRADE_TERMS, all needed). */
+  terms: TradeTerm[];
+  /** Optional note to the admin. */
+  note: string;
+  acceptedPreorder: boolean;
+}
+
 /** Up to this many Roblox accounts in one Robux checkout (Send Username only). */
 export const MAX_GROUP_ACCOUNTS = 5;
 
@@ -129,11 +146,12 @@ export interface RobuxGroupOrderInput {
  * - unavailable: something went wrong on our side (database down…) — try again later
  * - soldOut:     the Robux method or product is out of stock (admin settings)
  * - notEnoughStock: more Robux than the store has in stock right now
+ * - itemTaken:   someone else just ordered this Limited item (one copy each)
  * - outdated:    the page is older than the server (opened before an update): reload it
  * - storeClosed: the store closed meanwhile and the buyer has not agreed to a pre-order yet
  */
 export type OrderFailure =
-  "invalid" | "rateLimited" | "unavailable" | "soldOut" | "notEnoughStock" | "storeClosed" | "outdated";
+  "invalid" | "rateLimited" | "unavailable" | "soldOut" | "notEnoughStock" | "itemTaken" | "storeClosed" | "outdated";
 
 export type CreateOrderResult =
   { ok: true; order: Order } | { ok: false; error: OrderFailure; fields?: Partial<Record<string, OrderErrorCode>> };
@@ -147,7 +165,7 @@ export type ClaimPaymentResult =
   | {
       ok: false;
       error:
-        | Exclude<OrderFailure, "invalid" | "soldOut" | "notEnoughStock" | "storeClosed">
+        | Exclude<OrderFailure, "invalid" | "soldOut" | "notEnoughStock" | "itemTaken" | "storeClosed">
         | "notFound"
         | "tooLate"
         | "notPending"
@@ -156,4 +174,4 @@ export type ClaimPaymentResult =
 
 export type FindOrderResult =
   | { ok: true; order: Order | null }
-  | { ok: false; error: Exclude<OrderFailure, "invalid" | "soldOut" | "notEnoughStock" | "storeClosed"> };
+  | { ok: false; error: Exclude<OrderFailure, "invalid" | "soldOut" | "notEnoughStock" | "itemTaken" | "storeClosed"> };

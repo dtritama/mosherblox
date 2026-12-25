@@ -2,6 +2,7 @@ import { unstable_isUnrecognizedActionError } from "next/navigation";
 
 import {
   claimPaymentAction,
+  createLimitedOrderAction,
   createPlusOrderAction,
   createProductOrderAction,
   createRobuxGroupOrderAction,
@@ -12,6 +13,7 @@ import type {
   ClaimPaymentResult,
   CreateOrderResult,
   FindOrderResult,
+  LimitedOrderInput,
   PlusOrderInput,
   ProductOrderInput,
   RobuxGroupOrderInput,
@@ -28,6 +30,8 @@ export interface OrderService {
   /** Several Roblox accounts (Send Username), one payment. */
   createRobuxGroupOrder(input: RobuxGroupOrderInput): Promise<CreateOrderResult>;
   createProductOrder(input: ProductOrderInput): Promise<CreateOrderResult>;
+  /** A Roblox Limited item, sent by trade. */
+  createLimitedOrder(input: LimitedOrderInput): Promise<CreateOrderResult>;
   /** Roblox Plus: the buyer's login goes along (encrypted on the server, never sent back). */
   createPlusOrder(input: PlusOrderInput): Promise<CreateOrderResult>;
   /** Both the ID and the WhatsApp number must match, so an ID alone can't reveal an order. */
@@ -49,6 +53,7 @@ export const orderService: OrderService = {
   createRobuxOrder: (input) => safely(() => createRobuxOrderAction(input)),
   createRobuxGroupOrder: (input) => safely(() => createRobuxGroupOrderAction(input)),
   createProductOrder: (input) => safely(() => createProductOrderAction(input)),
+  createLimitedOrder: (input) => safely(() => createLimitedOrderAction(input)),
   createPlusOrder: (input) => {
     const form = new FormData();
     form.set("optionId", input.optionId);

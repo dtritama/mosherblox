@@ -1,6 +1,8 @@
 import { gamepassGames, type GamepassGame } from "@/data/gamepasses";
 import { PLUS_SLUG, products } from "@/data/products";
+import { LIMITED_SLUG } from "@/data/limiteds";
 import { gamepassImageUrl } from "@/lib/gamepass-catalog";
+import { limitedProduct, type LimitedItem } from "@/lib/limited-catalog";
 import { defaultShopProducts, shopProductToProduct, type ShopProduct } from "@/lib/shop-catalog";
 import type { Locale } from "@/i18n/config";
 import type { Product, ProductCategory, ProductOption } from "@/types";
@@ -41,12 +43,14 @@ type Games = readonly GamepassGame[];
  * - games: gamepass catalog (server: getGamepassCatalog / getFreshGamepassCatalog; client: useStoreSettings().gamepassGames)
  * - shop: shop products (server: getShopCatalog / getFreshShopCatalog; client: useStoreSettings().shopProducts)
  * - plusPlans: Roblox Plus plans (settings `plusPlans`; client: useStoreSettings().plusPlans)
+ * - limiteds: Roblox Limited items for sale; only the /limited checkout passes them, so nothing else can sell one
  * Anything left out = the built-in defaults (src/data/*).
  */
 export interface CatalogSources {
   games?: Games;
   shop?: readonly ShopProduct[];
   plusPlans?: readonly ProductOption[];
+  limiteds?: readonly LimitedItem[];
 }
 
 const plusProduct = products.find((product) => product.slug === PLUS_SLUG)!;
@@ -61,6 +65,7 @@ export function getShopProducts({ shop = defaultShopProducts, plusPlans }: Catal
 
 /** Looks up regular products and gamepass products (slug `gamepass-<game>`). */
 export function getProductBySlug(slug: string, sources: CatalogSources = {}) {
+  if (slug === LIMITED_SLUG) return sources.limiteds ? limitedProduct(sources.limiteds) : undefined;
   if (!slug.startsWith(GAMEPASS_SLUG_PREFIX)) return getShopProducts(sources).find((item) => item.slug === slug);
   const game = (sources.games ?? gamepassGames).find((item) => `${GAMEPASS_SLUG_PREFIX}${item.slug}` === slug);
   return game ? gamepassGameToProduct(game) : undefined;

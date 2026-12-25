@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 
 import { PaymentStep } from "@/components/checkout/payment-step";
 import { PreorderNote } from "@/components/checkout/preorder";
+import { LimitedNote } from "@/components/orders/limited-note";
 import { GroupMembers } from "@/components/orders/group-members";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { localeHref } from "@/i18n/config";
@@ -129,6 +130,7 @@ export function OrderSuccess({
       <GroupMembers order={order} className="max-w-md" />
 
       <PreorderNote order={order} className="max-w-md" />
+      <LimitedNote order={order} className="max-w-md" />
 
       {PAYMENTS_LIVE && order.status === "pending" ? <PaymentStep order={order} onChange={setOrder} /> : null}
 

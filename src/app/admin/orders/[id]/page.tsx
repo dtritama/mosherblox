@@ -19,6 +19,8 @@ import { getOrderDelivery } from "@/server/admin/delivery";
 import { getDeliveryConfig } from "@/server/delivery/service";
 import { PlusLogin } from "@/components/admin/plus-login";
 import { PLUS_SLUG } from "@/data/products";
+import { LIMITED_SLUG } from "@/data/limiteds";
+import { assetIdFromLimitedId, robloxCatalogUrl } from "@/lib/limited-catalog";
 import { readOrderLogin } from "@/server/orders/login-vault";
 import { formatIDR, formatNumber, interpolate } from "@/i18n/format";
 import { getGamepassPrice } from "@/lib/robux-pricing";
@@ -30,7 +32,7 @@ import { getOrderDetail, type AdminOrderDetail } from "@/server/admin/orders";
 import { formatAccountNumber } from "@/lib/payment-methods";
 import { requireAdmin } from "@/server/auth/admin";
 import { getAvatarUrls } from "@/server/roblox/users";
-import { robloxSendLink } from "@/lib/roblox-links";
+import { robloxSendLink, robloxTradeLink } from "@/lib/roblox-links";
 import { buttonVariants } from "@/components/ui/button";
 import { Send } from "lucide-react";
 
@@ -280,6 +282,59 @@ async function PlusLoginBox({ order }: { order: AdminOrderDetail }) {
   );
 }
 
+/** A Limited item: which one, what the buyer wrote, and how to send the trade by hand. */
+function LimitedCard({ order }: { order: AdminOrderDetail }) {
+  const copy = adminCopy.limiteds;
+  const assetId = assetIdFromLimitedId(order.optionId);
+  const note = order.events.find((event) => event.fromStatus === null)?.note;
+  const toSend = order.status === "paid" || order.status === "processing";
+  return (
+    <Card title={copy.order.title}>
+      <p className="text-lg leading-tight font-bold break-words text-ink-900">{order.item}</p>
+      {assetId ? (
+        <a
+          href={robloxCatalogUrl(assetId)}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold text-brand-700 hover:underline"
+        >
+          {copy.openRoblox}
+          <ExternalLink className="size-3.5" aria-hidden="true" />
+        </a>
+      ) : null}
+      {note ? (
+        <div className="mt-1 rounded-2xl bg-blush-50 px-4 py-3 text-sm text-blush-900">
+          <p className="text-xs font-semibold">{copy.order.note}</p>
+          <p className="mt-1 break-words whitespace-pre-line">{note}</p>
+        </div>
+      ) : null}
+      {order.status === "pending" ? <p className="mt-3 text-sm text-ink-500">{copy.order.waiting}</p> : null}
+      {toSend ? (
+        <>
+          {order.robloxUserId ? (
+            <a
+              href={robloxTradeLink(order.robloxUserId)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={buttonVariants({ className: "mt-3 w-full" })}
+            >
+              {copy.order.openTrade}
+              <ExternalLink className="size-4" aria-hidden="true" />
+            </a>
+          ) : (
+            <p className="mt-3 text-sm text-ink-700">{copy.order.noAccount}</p>
+          )}
+          <ol className="mt-4 grid list-decimal gap-2 pl-5 text-sm text-ink-700">
+            {copy.order.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+    </Card>
+  );
+}
+
 function OrderDetail({ order }: { order: AdminOrderDetail }) {
   const payment = order.payments[0];
   const claimed = order.status === "pending" && payment?.status === "submitted";
@@ -443,6 +498,7 @@ function OrderDetail({ order }: { order: AdminOrderDetail }) {
             />
           </Card>
           {order.robuxMethod === "send-username" ? <AutoDeliveryCard order={order} /> : null}
+          {order.productSlug === LIMITED_SLUG ? <LimitedCard order={order} /> : null}
           <Card title={t.buyer}>
             {order.robloxUserId ? (
               <RobloxHeader id={order.robloxUserId} username={order.account} displayName={order.robloxDisplayName} />

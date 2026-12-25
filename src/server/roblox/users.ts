@@ -18,19 +18,21 @@ export interface RobloxUser {
 
 const TIMEOUT = 5000;
 
-async function robloxFetch(url: string, init?: RequestInit) {
+/** `missingIsNull`: a 404 answers null instead of throwing. */
+export async function robloxFetch(url: string, init?: RequestInit, missingIsNull = false) {
   const response = await fetch(url, {
     ...init,
     headers: { Accept: "application/json", ...(init?.body ? { "Content-Type": "application/json" } : {}) },
     signal: AbortSignal.timeout(TIMEOUT),
     cache: "no-store",
   });
+  if (missingIsNull && response.status === 404) return null;
   if (!response.ok) throw new Error(`Roblox API ${response.status} for ${new URL(url).pathname}`);
   return response.json() as Promise<unknown>;
 }
 
 /** Only accept image URLs on Roblox's own CDN (they end up in an <img> on our pages). */
-const safeAvatar = (url: unknown) =>
+export const safeCdnUrl = (url: unknown) =>
   typeof url === "string" && /^https:\/\/tr\.rbxcdn\.com\/[\w./-]+$/.test(url) ? url : null;
 
 /**
@@ -45,7 +47,7 @@ export async function fetchAvatarUrls(ids: readonly number[]): Promise<Record<nu
   )) as { data?: { targetId?: number; state?: string; imageUrl?: string }[] };
   const out: Record<number, string> = {};
   for (const item of json.data ?? []) {
-    const url = item.state === "Completed" ? safeAvatar(item.imageUrl) : null;
+    const url = item.state === "Completed" ? safeCdnUrl(item.imageUrl) : null;
     if (url && typeof item.targetId === "number") out[item.targetId] = url;
   }
   return out;

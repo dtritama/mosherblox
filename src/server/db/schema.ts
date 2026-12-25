@@ -106,7 +106,7 @@ export const orders = pgTable(
     kind: orderKind("kind").notNull(),
 
     // What was bought. References point at src/data/* (content lives in code, not in the DB).
-    /** Product slug for kind = product (e.g. "roblox-premium", "gamepass-blox-fruits"). */
+    /** Product slug for kind = product (e.g. "roblox-premium", "gamepass-blox-fruits", "limited_item"). */
     productSlug: text("product_slug"),
     /** Product option id for kind = product. */
     optionId: text("option_id"),
@@ -175,6 +175,10 @@ export const orders = pgTable(
       .on(sql`coalesce(${t.groupTotal}, ${t.total})`)
       .where(sql`${t.status} = 'pending' AND (${t.groupId} IS NULL OR ${t.groupId} = ${t.id})`),
     index("orders_group_idx").on(t.groupId),
+    // A Limited item is a single copy: only one order can have it, until that order fails or expires.
+    uniqueIndex("orders_limited_item_unique")
+      .on(t.optionId)
+      .where(sql`${t.productSlug} = 'limited_item' AND ${t.status} NOT IN ('failed', 'expired')`),
     check("orders_money_check", sql`${t.subtotal} >= 0 AND ${t.fee} >= 0 AND ${t.uniqueCode} >= 0`),
     check("orders_total_check", sql`${t.total} = ${t.subtotal} + ${t.fee} + ${t.uniqueCode}`),
     check(

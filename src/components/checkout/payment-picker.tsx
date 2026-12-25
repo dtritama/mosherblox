@@ -18,6 +18,7 @@ export function PaymentPicker({
   price = null,
   invalid = false,
   columns = 2,
+  noOther,
 }: {
   name: string;
   value: string;
@@ -26,6 +27,8 @@ export function PaymentPicker({
   price?: number | null;
   invalid?: boolean;
   columns?: 2 | 3;
+  /** Own text for "too expensive and no other method" ({amount}, {method}). */
+  noOther?: string;
 }) {
   const { dict } = useI18n();
   const methods = useCheckoutPayments();
@@ -44,7 +47,7 @@ export function PaymentPicker({
         <p role="status" className="flex items-start gap-2 rounded-xl bg-blush-50 px-3 py-2.5 text-sm text-blush-900">
           <Info className="mt-0.5 size-4 shrink-0 text-blush-500" aria-hidden="true" />
           {interpolate(
-            methods.every(overLimit) ? dict.checkout.paymentLimit.noOther : dict.checkout.paymentLimit.pickOther,
+            methods.every(overLimit) ? (noOther ?? dict.checkout.paymentLimit.noOther) : dict.checkout.paymentLimit.pickOther,
             { method: limited.name, amount: formatIDR(limited.maxAmount) },
           )}
         </p>

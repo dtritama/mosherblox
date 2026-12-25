@@ -59,6 +59,8 @@ export const RATE_LIMITS = {
   review: { limit: 5, windowMs: 10 * 60_000 },
   /** New orders from one connection. */
   createOrder: { limit: 10, windowMs: 10 * 60_000 },
+  /** Limited items: an unpaid order keeps the item from everyone else, so fewer of these. */
+  limitedOrder: { limit: 5, windowMs: 30 * 60_000 },
   /** "Saya sudah bayar" (with uploads). */
   claimPayment: { limit: 10, windowMs: 10 * 60_000 },
   /** Admin login attempts from one connection. */

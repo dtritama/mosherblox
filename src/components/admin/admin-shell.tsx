@@ -26,13 +26,22 @@ export function AdminShell({
 }: {
   admin: AdminUser;
   current:
-    "dashboard" | "orders" | "reviews" | "content" | "payments" | "gamepasses" | "shop" | "autoDelivery" | "settings";
+    | "dashboard"
+    | "orders"
+    | "reviews"
+    | "content"
+    | "payments"
+    | "gamepasses"
+    | "limiteds"
+    | "shop"
+    | "autoDelivery"
+    | "settings";
   children: ReactNode;
 }) {
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-brand-100 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 px-4 pt-1 sm:px-6 lg:h-16 lg:flex-nowrap lg:pt-0">
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-x-3 px-4 pt-1 sm:px-6 lg:h-16 lg:flex-nowrap lg:pt-0">
           <Link
             href="/admin"
             className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:outline-none"
@@ -44,7 +53,7 @@ export function AdminShell({
           </Link>
           <nav
             aria-label="Admin"
-            className="order-last -mx-2 no-scrollbar flex w-full min-w-0 gap-0.5 overflow-x-auto pb-1 lg:order-none lg:mx-0 lg:ml-2 lg:w-auto lg:gap-1 lg:pb-0"
+            className="order-last -mx-2 no-scrollbar flex w-full min-w-0 gap-0.5 overflow-x-auto pb-1 lg:order-none lg:mx-0 lg:ml-2 lg:w-auto lg:gap-0.5 lg:pb-0"
           >
             {(
               [
@@ -54,6 +63,7 @@ export function AdminShell({
                 ["content", "/admin/content", t.content],
                 ["payments", "/admin/payments", t.payments],
                 ["gamepasses", "/admin/gamepasses", t.gamepasses],
+                ["limiteds", "/admin/limited", t.limiteds],
                 ["shop", "/admin/shop", t.shop],
                 ["autoDelivery", "/admin/delivery", t.autoDelivery],
                 ["settings", "/admin/settings", t.settings],
@@ -64,7 +74,7 @@ export function AdminShell({
                 href={href}
                 aria-current={current === key ? "page" : undefined}
                 className={cn(
-                  "inline-flex h-11 shrink-0 items-center rounded-xl px-2.5 text-sm font-semibold transition-colors sm:px-3",
+                  "inline-flex h-11 shrink-0 items-center rounded-xl px-2.5 text-sm font-semibold transition-colors sm:px-3 lg:px-2",
                   current === key ? "bg-brand-100 text-ink-900" : "text-ink-500 hover:bg-brand-50 hover:text-ink-900",
                 )}
               >

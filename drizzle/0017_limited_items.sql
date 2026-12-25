@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "orders_limited_item_unique" ON "orders" USING btree ("option_id") WHERE "orders"."product_slug" = 'limited_item' AND "orders"."status" NOT IN ('failed', 'expired');

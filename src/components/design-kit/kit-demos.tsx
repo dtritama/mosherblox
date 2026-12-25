@@ -207,6 +207,7 @@ const sampleOrder: Order = {
   hasProof: false,
   hasReview: false,
   isPreorder: false,
+  isLimited: false,
   deliveryProofUrls: [],
   adminNote: null,
   group: null,

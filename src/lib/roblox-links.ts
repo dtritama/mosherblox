@@ -1,3 +1,6 @@
+/** The website's "trade with this user" page (Limited items). */
+export const robloxTradeLink = (userId: number) => `https://www.roblox.com/users/${userId}/trade`;
+
 /**
  * Link that opens the Roblox app on "Send Robux" to a user (sending only works in the app, not on
  * roblox.com). Same path the website uses when its Send button hands over to the app. The amount

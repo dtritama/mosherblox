@@ -5,6 +5,7 @@ import { BULK_PAID_MAX, orderConfig } from "@/data/orders";
 import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { STATS_TAG } from "@/server/stats";
+import { LIMITEDS_TAG } from "@/server/limiteds";
 import { moderateReview, REVIEWS_TAG } from "@/server/reviews";
 import { checkCredentials, endSession, requireAdmin, startSession } from "@/server/auth/admin";
 import { notifyTeam } from "@/server/jobs/queue";
@@ -107,6 +108,8 @@ async function changeStatus(
           buyerNote: to === "failed",
         })
       : [];
+  // A failed order frees its Limited item, a paid one sells it.
+  updateTag(LIMITEDS_TAG);
   // A completed order changes the Robux stock, the success counter and the leaderboard.
   if (to === "completed") {
     updateTag("settings");

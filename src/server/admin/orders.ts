@@ -234,6 +234,7 @@ export interface AdminOrderDetail {
   deliveryProofs: { file: string; url: string }[];
   productName: string;
   productSlug: string | null;
+  optionId: string | null;
   item: string;
   robuxMethod: string | null;
   robuxAmount: number | null;
@@ -314,6 +315,7 @@ export async function getOrderDetail(id: string): Promise<AdminOrderDetail | nul
     deliveryProofs: order.deliveryProofs.map((file) => ({ file, url: deliveryProofUrl(file) })),
     productName: order.productName,
     productSlug: order.productSlug,
+    optionId: order.optionId,
     item: order.itemLabel.id,
     robuxMethod: order.robuxMethod,
     robuxAmount: order.robuxAmount,

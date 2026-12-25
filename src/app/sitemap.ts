@@ -6,7 +6,7 @@ import { getGamepassCatalog } from "@/server/gamepasses";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const games = await getGamepassCatalog();
-  const paths = ["", "/robux", "/roblox-plus", "/check-order", "/gamepass", ...games.map((game) => `/gamepass/${game.slug}`)];
+  const paths = ["", "/robux", "/roblox-plus", "/check-order", "/limited", "/gamepass", ...games.map((game) => `/gamepass/${game.slug}`)];
   return paths.flatMap((path) => {
     const languages = Object.fromEntries(
       locales.map((locale) => [locale, `${siteConfig.url}${localeHref(locale, path)}`]),

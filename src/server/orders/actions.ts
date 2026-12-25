@@ -4,6 +4,7 @@ import type {
   ClaimPaymentResult,
   CreateOrderResult,
   FindOrderResult,
+  LimitedOrderInput,
   ProductOrderInput,
   RobuxGroupOrderInput,
   RobuxOrderInput,
@@ -28,7 +29,7 @@ import {
   type PlusLogin,
 } from "@/server/orders/login-vault";
 import { quoteProductOrder, quoteRobuxOrder, type OrderQuote, type QuoteResult } from "@/server/orders/quote";
-import { claimPayment, createOrder, createOrderGroup, findOrder } from "@/server/orders/service";
+import { claimPayment, createOrder, createOrderGroup, findOrder, ItemTakenError } from "@/server/orders/service";
 import { deleteProof, saveProof } from "@/server/payments/proof-storage";
 import { rateLimit } from "@/server/rate-limit";
 import { resolveCheckoutPayment } from "@/server/payment-methods";
@@ -36,6 +37,10 @@ import { getFreshSettings } from "@/server/settings";
 import { NotEnoughStockError } from "@/server/delivery/stock";
 import { notifyTeam } from "@/server/jobs/queue";
 import { after } from "next/server";
+import { updateTag } from "next/cache";
+import { LIMITED_SLUG } from "@/data/limiteds";
+import { acceptsTradeTerms, cleanLimitedNote } from "@/lib/limited-catalog";
+import { getFreshLimitedCatalog, LIMITEDS_TAG } from "@/server/limiteds";
 import { isProductSoldOut, isRobuxMethodSoldOut, type SiteSettings } from "@/lib/settings";
 import { getProductBySlug, type CatalogSources } from "@/lib/catalog";
 import { getFreshGamepassCatalog } from "@/server/gamepasses";
@@ -59,6 +64,8 @@ async function create(
   /** Roblox Plus: the login to store (encrypted) with the order. */
   login?: { data: PlusLogin; image: File | null },
   catalog?: CatalogSources,
+  /** Limited items: the buyer's note to the admin. */
+  note?: string,
 ): Promise<CreateOrderResult> {
   // Closed by the owner: only as a pre-order the buyer agreed to (a page opened before shows the
   // disclaimer after this error). Open again meanwhile = a normal order, whatever the page showed.
@@ -76,6 +83,7 @@ async function create(
     return { ok: false, error: "notEnoughStock" };
   }
   if (!(await rateLimit("createOrder"))) return { ok: false, error: "rateLimited" };
+  if (productSlug === LIMITED_SLUG && !(await rateLimit("limitedOrder"))) return { ok: false, error: "rateLimited" };
 
   // The Roblox account the order is for: looked up here, whatever the browser showed.
   const deliversToUsername =
@@ -107,6 +115,7 @@ async function create(
       expiryMinutes: settings.orderExpiryMinutes,
       isPreorder,
       autoStock: kind === "robux" && settings.robuxStockAuto,
+      note,
       ...(login ? { login: (orderId: string) => sealLogin(orderId, login.data, image) } : {}),
     });
     // Optional ping for every new order (DISCORD_NOTIFY_NEW_ORDERS=1); after the response is sent.
@@ -115,6 +124,7 @@ async function create(
   } catch (error) {
     if (image) await deleteLoginImage(image.file).catch(() => undefined);
     if (error instanceof NotEnoughStockError) return { ok: false, error: "notEnoughStock" };
+    if (error instanceof ItemTakenError) return { ok: false, error: "itemTaken" };
     console.error("[orders] create failed", error);
     return { ok: false, error: "unavailable" };
   }
@@ -275,6 +285,50 @@ export async function createProductOrderAction(input: ProductOrderInput): Promis
     undefined,
     catalog,
   );
+}
+
+/** A Roblox Limited item (/limited): one copy each, sent by an admin as a Roblox trade. */
+export async function createLimitedOrderAction(input: LimitedOrderInput): Promise<CreateOrderResult> {
+  const raw = (input ?? {}) as Partial<Record<keyof LimitedOrderInput, unknown>>;
+  const itemId = str(raw.itemId, 100);
+  const [settings, payment, limiteds] = await Promise.all([
+    getFreshSettings(),
+    paymentChoice(raw.paymentId),
+    getFreshLimitedCatalog().catch((error: unknown) => {
+      console.error("[orders] limited catalog read failed", error);
+      return null;
+    }),
+  ]);
+  if (payment === "unavailable" || !limiteds) return { ok: false, error: "unavailable" };
+  if (limiteds.items.find((item) => item.id === itemId)?.soldOut) return { ok: false, error: "soldOut" };
+  const catalog: CatalogSources = { limiteds: limiteds.items };
+  const quote = quoteProductOrder(
+    {
+      productSlug: LIMITED_SLUG,
+      optionId: itemId,
+      account: str(raw.account),
+      whatsapp: str(raw.whatsapp, 32),
+      paymentId: str(raw.paymentId, 40),
+      confirmedAccount: raw.confirmedAccount === true,
+      acceptedPreorder: raw.acceptedPreorder === true,
+    },
+    payment,
+    catalog,
+  );
+  if (!acceptsTradeTerms(raw.terms)) {
+    return { ok: false, error: "invalid", fields: { ...(quote.ok ? {} : quote.fields), terms: "confirmTrade" } };
+  }
+  const result = await create(
+    quote,
+    settings,
+    raw.acceptedPreorder === true,
+    undefined,
+    catalog,
+    cleanLimitedNote(raw.note),
+  );
+  // The item is taken now (by this order or by someone else's): show that to everyone.
+  if (result.ok || result.error === "itemTaken") updateTag(LIMITEDS_TAG);
+  return result;
 }
 
 /**
