@@ -17,7 +17,7 @@ import { getPublicReviews } from "@/server/reviews";
 export async function ReviewsSection() {
   const { locale, dict } = await getI18n();
   const t = dict.reviews;
-  const { items, total, pages, average } = await getPublicReviews();
+  const { items, total, counts, average } = await getPublicReviews();
   if (items.length === 0) return null;
 
   return (
@@ -47,7 +47,7 @@ export async function ReviewsSection() {
 
         <Reveal>
           {/* key: after a moderation the section starts again with the new first page. */}
-          <ReviewPages key={`${items[0].id}-${total}`} first={items} pages={pages} />
+          <ReviewPages key={`${items[0].id}-${total}`} first={items} total={total} counts={counts} />
         </Reveal>
       </Container>
     </section>

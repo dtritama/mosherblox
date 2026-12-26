@@ -7,6 +7,7 @@ import { useRef, useState, type TouchEvent } from "react";
 import { intlLocales } from "@/i18n/config";
 import { interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
+import { REVIEW_CATEGORIES, reviewPageCount, type ReviewCategory, type ReviewFilter } from "@/lib/review-categories";
 import { cn } from "@/lib/utils";
 import type { PublicReview } from "@/server/reviews";
 
@@ -17,50 +18,73 @@ const SLOT = 44;
 /** Shorter swipes are taps or scrolling. */
 const SWIPE = 60;
 
+interface Target {
+  category: ReviewFilter;
+  page: number;
+}
+const keyOf = ({ category, page }: Target) => `${category}:${page}`;
+
 /**
- * The reviews, one page at a time: page 1 comes with the page, the others load when asked for (or on
- * hover) and stay in memory. Cards slide in from the side you are heading to; phones can swipe too.
+ * The reviews, all or of one category, one page at a time: page 1 of all comes with the page, the
+ * others load when asked for (or on hover) and stay in memory. Cards slide in from the side you are heading to; phones can swipe too.
  */
-export function ReviewPages({ first, pages: initialPages }: { first: PublicReview[]; pages: number }) {
+export function ReviewPages({
+  first,
+  total,
+  counts,
+}: {
+  first: PublicReview[];
+  total: number;
+  counts: Partial<Record<ReviewCategory, number>>;
+}) {
   const { dict } = useI18n();
   const t = dict.reviews;
-  const [loaded, setLoaded] = useState<Record<number, PublicReview[]>>({ 1: first });
-  const [pages, setPages] = useState(initialPages);
-  const [view, setView] = useState({ page: 1, direction: 1 });
-  const [loading, setLoading] = useState<number | null>(null);
+  const [loaded, setLoaded] = useState<Record<string, PublicReview[]>>({ "all:1": first });
+  const [view, setView] = useState<Target & { direction: number }>({ category: "all", page: 1, direction: 1 });
+  const [loading, setLoading] = useState<Target | null>(null);
   const [failed, setFailed] = useState(false);
   const topRef = useRef<HTMLDivElement>(null);
-  const requests = useRef(new Map<number, Promise<PublicReview[]>>());
-  /** The page asked for last: a slow, older answer never wins. */
-  const wanted = useRef(1);
+  const requests = useRef(new Map<string, Promise<PublicReview[]>>());
+  /** What was asked for last: a slow, older answer never wins. */
+  const wanted = useRef("all:1");
   const touch = useRef<{ x: number; y: number } | null>(null);
 
-  const load = (page: number) => {
-    if (loaded[page]) return Promise.resolve(loaded[page]);
-    const running = requests.current.get(page);
+  // Only categories that have reviews; with a single one there is nothing to choose.
+  const filters: ReviewFilter[] = ["all", ...REVIEW_CATEGORIES.filter((id) => counts[id])];
+  const countOf = (category: ReviewFilter) => (category === "all" ? total : (counts[category] ?? 0));
+  // The chip and the page number react at once; the cards follow when they are there.
+  const current: Target = loading ?? view;
+  const pages = reviewPageCount(countOf(current.category));
+
+  const load = (target: Target) => {
+    const key = keyOf(target);
+    if (loaded[key]) return Promise.resolve(loaded[key]);
+    const running = requests.current.get(key);
     if (running) return running;
-    const request = fetch(`/api/reviews?page=${page}`)
+    const request = fetch(`/api/reviews?page=${target.page}&category=${target.category}`)
       .then(async (response) => {
         if (!response.ok) throw new Error(String(response.status));
-        const data = (await response.json()) as { items: PublicReview[]; pages: number };
-        setLoaded((prev) => ({ ...prev, [page]: data.items }));
-        setPages(data.pages);
+        const data = (await response.json()) as { items: PublicReview[] };
+        setLoaded((prev) => ({ ...prev, [key]: data.items }));
         return data.items;
       })
-      .finally(() => requests.current.delete(page));
-    requests.current.set(page, request);
+      .finally(() => requests.current.delete(key));
+    requests.current.set(key, request);
     return request;
   };
 
-  const go = async (page: number) => {
-    if (page < 1 || page > pages || (page === view.page && loading === null)) return;
-    wanted.current = page;
+  const go = async (target: Target) => {
+    const key = keyOf(target);
+    if (target.page < 1 || target.page > reviewPageCount(countOf(target.category))) return;
+    if (key === keyOf(view) && loading === null) return;
+    wanted.current = key;
     setFailed(false);
     try {
-      if (!loaded[page]) setLoading(page);
-      await load(page);
-      if (wanted.current !== page) return;
-      setView((prev) => ({ page, direction: page >= prev.page ? 1 : -1 }));
+      if (!loaded[key]) setLoading(target);
+      await load(target);
+      if (wanted.current !== key) return;
+      const order = (item: Target) => filters.indexOf(item.category) * 1e6 + item.page;
+      setView((prev) => ({ ...target, direction: order(target) >= order(prev) ? 1 : -1 }));
       // Phones: the cards are taller than the screen, so start the new page at its first card.
       const top = topRef.current;
       if (top && top.getBoundingClientRect().top < 0) {
@@ -68,13 +92,14 @@ export function ReviewPages({ first, pages: initialPages }: { first: PublicRevie
         top.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
       }
     } catch {
-      if (wanted.current === page) setFailed(true);
+      if (wanted.current === key) setFailed(true);
     } finally {
-      if (wanted.current === page) setLoading(null);
+      if (wanted.current === key) setLoading(null);
     }
   };
-  const preload = (page: number) => {
-    if (page >= 1 && page <= pages) load(page).catch(() => undefined);
+  const preload = (target: Target) => {
+    if (target.page >= 1 && target.page <= reviewPageCount(countOf(target.category)))
+      load(target).catch(() => undefined);
   };
 
   const onTouchEnd = (event: TouchEvent) => {
@@ -84,11 +109,45 @@ export function ReviewPages({ first, pages: initialPages }: { first: PublicRevie
     const dx = event.changedTouches[0].clientX - start.x;
     const dy = event.changedTouches[0].clientY - start.y;
     if (Math.abs(dx) < SWIPE || Math.abs(dx) < Math.abs(dy) * 2) return;
-    void go(view.page + (dx < 0 ? 1 : -1));
+    void go({ ...current, page: current.page + (dx < 0 ? 1 : -1) });
   };
 
   return (
     <div ref={topRef} className="mt-8 scroll-mt-24">
+      {filters.length > 2 ? (
+        <div
+          role="group"
+          aria-label={t.filterLabel}
+          className="relative mb-5 no-scrollbar flex w-fit max-w-full gap-1 overflow-x-auto rounded-2xl border border-brand-100 bg-white p-1"
+        >
+          {filters.map((category) => {
+            const active = category === current.category;
+            return (
+              <button
+                key={category}
+                type="button"
+                aria-pressed={active}
+                onClick={(event) => {
+                  // Phones: a chip cut off at the edge comes fully into the row (never moves the page).
+                  const row = event.currentTarget.parentElement;
+                  const chip = event.currentTarget;
+                  row?.scrollTo({ left: chip.offsetLeft - (row.clientWidth - chip.offsetWidth) / 2 });
+                  void go({ category, page: 1 });
+                }}
+                onPointerEnter={() => preload({ category, page: 1 })}
+                onFocus={() => preload({ category, page: 1 })}
+                className={cn(
+                  "inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold whitespace-nowrap transition-[background-color,color] duration-200",
+                  active ? "bg-brand-100 text-brand-800" : "text-ink-500 hover:text-ink-900",
+                )}
+              >
+                {t.categories[category]}
+                <span className="text-xs font-medium tabular-nums">{countOf(category)}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <div
         // The cards that slide out sideways must not widen the page; room for their shadow.
         className="-m-2 overflow-x-clip p-2"
@@ -101,7 +160,7 @@ export function ReviewPages({ first, pages: initialPages }: { first: PublicRevie
       >
         <AnimatePresence mode="wait" initial={false} custom={view.direction}>
           <m.ul
-            key={view.page}
+            key={keyOf(view)}
             custom={view.direction}
             variants={list}
             initial="enter"
@@ -113,7 +172,7 @@ export function ReviewPages({ first, pages: initialPages }: { first: PublicRevie
               loading !== null && "blur-[2px]",
             )}
           >
-            {(loaded[view.page] ?? []).map((review) => (
+            {(loaded[keyOf(view)] ?? []).map((review) => (
               <m.li key={review.id} variants={card} custom={view.direction}>
                 <ReviewCard review={review} />
               </m.li>
@@ -123,7 +182,13 @@ export function ReviewPages({ first, pages: initialPages }: { first: PublicRevie
       </div>
 
       {pages > 1 ? (
-        <Pager page={view.page} pages={pages} loading={loading} onGo={(page) => void go(page)} onPreload={preload} />
+        <Pager
+          page={view.category === current.category ? view.page : current.page}
+          pages={pages}
+          loading={loading?.page ?? null}
+          onGo={(page) => void go({ category: current.category, page })}
+          onPreload={(page) => preload({ category: current.category, page })}
+        />
       ) : null}
       {failed ? (
         <p role="alert" className="mt-3 text-center text-sm text-blush-700">

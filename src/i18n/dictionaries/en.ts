@@ -665,6 +665,16 @@ export const en: Dictionary = {
     average: "{average} out of 5 · {count} reviews",
     verified: "Verified buyer",
     stars: "{count} out of 5 stars",
+    filterLabel: "Filter reviews by category",
+    categories: {
+      all: "All",
+      "send-username": "Send Username",
+      "robux-gamepass": "Robux via Gamepass",
+      "roblox-plus": "Roblox Plus",
+      gamepass: "Gamepass",
+      limited: "Limited",
+      shop: "Shop",
+    },
     pager: {
       label: "Review pages",
       prev: "Previous reviews",

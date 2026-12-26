@@ -4,7 +4,16 @@ import { cacheLife, cacheTag } from "next/cache";
 import { getDb, schema } from "@/server/db";
 import { maskUsername } from "@/lib/mask";
 import { normalizeOrderId } from "@/lib/orders/order-id";
+import { LIMITED_SLUG } from "@/data/limiteds";
+import { PLUS_SLUG } from "@/data/products";
 import type { LocalizedText } from "@/i18n/config";
+import {
+  REVIEW_CATEGORIES,
+  reviewPageCount,
+  REVIEWS_PER_PAGE,
+  type ReviewCategory,
+  type ReviewFilter,
+} from "@/lib/review-categories";
 import { getAvatarUrls } from "@/server/roblox/users";
 
 /**
@@ -70,21 +79,32 @@ export interface PublicReview {
 
 export interface PublicReviews {
   items: PublicReview[];
+  /** In the chosen category. */
   total: number;
   pages: number;
+  /** Of all approved reviews, whatever the category. */
   average: number | null;
+  /** Approved reviews per category; categories without any are left out. */
+  counts: Partial<Record<ReviewCategory, number>>;
 }
 
-const REVIEWS_PER_PAGE = 9;
+/** The review's category, from what its order bought (Roblox Plus was "roblox-premium" before). */
+const categoryOf = sql<ReviewCategory>`case
+  when ${orders.robuxMethod} = 'send-username' then 'send-username'
+  when ${orders.robuxMethod} = 'gamepass' then 'robux-gamepass'
+  when ${orders.productSlug} in (${sql.raw(`'${PLUS_SLUG}'`)}, 'roblox-premium') then 'roblox-plus'
+  when ${orders.productSlug} = ${sql.raw(`'${LIMITED_SLUG}'`)} then 'limited'
+  when ${orders.productSlug} like 'gamepass-%' then 'gamepass'
+  else 'shop' end`;
 
 /** One page of approved reviews for the home page, newest first (cached; refreshed when an admin moderates). */
-export async function getPublicReviews(page = 1): Promise<PublicReviews> {
+export async function getPublicReviews(page = 1, category: ReviewFilter = "all"): Promise<PublicReviews> {
   "use cache";
   cacheTag(REVIEWS_TAG);
   cacheLife("hours");
   try {
     const db = getDb();
-    const [rows, [stats]] = await Promise.all([
+    const [rows, groups, [stats]] = await Promise.all([
       db
         .select({
           id: reviews.id,
@@ -97,21 +117,33 @@ export async function getPublicReviews(page = 1): Promise<PublicReviews> {
         })
         .from(reviews)
         .innerJoin(orders, eq(orders.id, reviews.orderId))
-        .where(eq(reviews.status, "approved"))
+        .where(and(eq(reviews.status, "approved"), category === "all" ? undefined : sql`${categoryOf} = ${category}`))
         .orderBy(desc(reviews.createdAt), desc(reviews.id))
         .limit(REVIEWS_PER_PAGE)
         .offset((page - 1) * REVIEWS_PER_PAGE),
       db
-        .select({ total: count(), average: avg(reviews.rating) })
+        .select({ category: categoryOf, n: count() })
+        .from(reviews)
+        .innerJoin(orders, eq(orders.id, reviews.orderId))
+        .where(eq(reviews.status, "approved"))
+        .groupBy(sql`1`),
+      db
+        .select({ average: avg(reviews.rating) })
         .from(reviews)
         .where(eq(reviews.status, "approved")),
     ]);
     const avatars = await getAvatarUrls(rows.flatMap((row) => (row.robloxUserId ? [row.robloxUserId] : []))).catch(
       () => ({}) as Record<number, string>,
     );
+    const byCategory = new Map(groups.map((group) => [group.category, group.n]));
+    const counts = Object.fromEntries(
+      REVIEW_CATEGORIES.flatMap((id) => (byCategory.has(id) ? [[id, byCategory.get(id)]] : [])),
+    ) as PublicReviews["counts"];
+    const total = category === "all" ? groups.reduce((sum, group) => sum + group.n, 0) : (counts[category] ?? 0);
     return {
-      total: stats?.total ?? 0,
-      pages: Math.ceil((stats?.total ?? 0) / REVIEWS_PER_PAGE),
+      total,
+      pages: reviewPageCount(total),
+      counts,
       average: stats?.average ? Math.round(Number(stats.average) * 10) / 10 : null,
       items: rows.map((row) => ({
         id: row.id,
@@ -125,7 +157,7 @@ export async function getPublicReviews(page = 1): Promise<PublicReviews> {
     };
   } catch (error) {
     console.warn("[reviews] none shown:", error instanceof Error ? error.message : error);
-    return { items: [], total: 0, pages: 0, average: null };
+    return { items: [], total: 0, pages: 0, average: null, counts: {} };
   }
 }
 

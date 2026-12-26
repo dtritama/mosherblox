@@ -675,6 +675,16 @@ export const id = {
     average: "{average} dari 5 · {count} ulasan",
     verified: "Pembeli terverifikasi",
     stars: "{count} dari 5 bintang",
+    filterLabel: "Filter kategori ulasan",
+    categories: {
+      all: "Semua",
+      "send-username": "Send Username",
+      "robux-gamepass": "Robux via Gamepass",
+      "roblox-plus": "Roblox Plus",
+      gamepass: "Gamepass",
+      limited: "Limited",
+      shop: "Toko",
+    },
     pager: {
       label: "Halaman ulasan",
       prev: "Ulasan sebelumnya",
