@@ -10,16 +10,18 @@ import { adminCopy } from "@/app/admin/copy";
 import { ImagePicker } from "@/components/admin/gamepass-editor";
 import { LimitedImage } from "@/components/limited/limited-image";
 import { Button } from "@/components/ui/button";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { orderConfig } from "@/data/orders";
 import { interpolate } from "@/i18n/format";
-import { PRODUCT_TAGS } from "@/lib/gamepass-catalog";
 import {
   assetIdFromLimitedId,
   LIMITED_LIMITS,
   parseLimitedCatalog,
   parseRobloxAssetId,
   robloxCatalogUrl,
+  LIMITED_TAGS,
   SMALL_TAGS,
+  type LimitedTag,
   type LimitedCatalog,
   type LimitedError,
   type LimitedIssue,
@@ -309,7 +311,7 @@ export function LimitedEditor({
   const renderList = (list: ListKey) => {
     const rows = drafts[list];
     const forSale = list === "items";
-    const tags: readonly string[] = forSale ? PRODUCT_TAGS : SMALL_TAGS;
+    const tags: readonly string[] = forSale ? LIMITED_TAGS : SMALL_TAGS;
     return (
       <>
         <ol className="grid gap-3">
@@ -512,21 +514,21 @@ export function LimitedEditor({
                   <div className={forSale ? "lg:col-span-2" : "lg:col-span-3"}>
                     <Field label={g.fields.tag}>
                       {(props) => (
-                        <select
-                          {...props}
+                        <SelectMenu
+                          id={props.id}
+                          labelId={`${props.id}-label`}
                           value={row.tag}
-                          onChange={(event) => edit(list, row.key, { tag: event.target.value })}
-                          className={cn(control, "border-brand-100")}
-                        >
-                          <option value="">{g.fields.noTag}</option>
-                          {tags.map((tag) => (
-                            <option key={tag} value={tag}>
-                              {forSale
-                                ? g.tags[tag as keyof typeof g.tags]
-                                : t.smallTags[tag as keyof typeof t.smallTags]}
-                            </option>
-                          ))}
-                        </select>
+                          options={[
+                            { value: "", label: g.fields.noTag },
+                            ...tags.map((tag) => ({
+                              value: tag,
+                              label: forSale
+                                ? { ...g.tags, ...t.tags }[tag as LimitedTag]
+                                : t.smallTags[tag as keyof typeof t.smallTags],
+                            })),
+                          ]}
+                          onChange={(tag) => edit(list, row.key, { tag })}
+                        />
                       )}
                     </Field>
                   </div>
@@ -667,7 +669,7 @@ function Field({
   const id = givenId ?? ownId;
   return (
     <div className="min-w-0">
-      <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-ink-700">
+      <label id={`${id}-label`} htmlFor={id} className="mb-1.5 block text-xs font-medium text-ink-700">
         {label}
       </label>
       {children({ id, "aria-invalid": Boolean(error), "aria-describedby": error ? `${id}-msg` : undefined })}

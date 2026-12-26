@@ -432,6 +432,7 @@ export const adminCopy = {
       stock: "Stok",
       soldOut: "Stok habis",
     },
+    tags: { "po-2-4": "PO 2-4 Hari" },
     smallTags: { popular: "Paling sering dipakai", cheapest: "Paling murah", event: "Item event" },
     lookup: {
       button: "Ambil data",

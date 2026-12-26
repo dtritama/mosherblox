@@ -44,20 +44,22 @@ export function SelectMenu<T extends string>({
   );
   const [active, setActive] = useState(selectedIndex);
 
-  // Same width as the field; below it, or above when there is no room.
+  // As wide as the field, wider when an option needs it; below it, or above when there is no room.
   useEffect(() => {
     const panel = panelRef.current;
     const button = buttonRef.current;
     if (!open || !panel || !button) return;
     const place = () => {
       const rect = button.getBoundingClientRect();
+      panel.style.minWidth = `${rect.width}px`;
+      panel.style.maxWidth = `${document.documentElement.clientWidth - GAP * 2}px`;
       const below = window.innerHeight - rect.bottom - GAP * 2;
       const above = rect.top - GAP * 2;
       const wanted = Math.min(MAX_HEIGHT, panel.scrollHeight + 2);
       const up = below < wanted && above > below;
       const height = Math.min(wanted, up ? above : below);
-      panel.style.left = `${rect.left}px`;
-      panel.style.width = `${rect.width}px`;
+      const right = document.documentElement.clientWidth - GAP - panel.offsetWidth;
+      panel.style.left = `${Math.max(GAP, Math.min(rect.left, right))}px`;
       panel.style.maxHeight = `${height}px`;
       panel.style.top = `${up ? rect.top - GAP - height : rect.bottom + GAP}px`;
     };
@@ -129,7 +131,7 @@ export function SelectMenu<T extends string>({
         // Firefox clicks a button on Space key-up; the key is already handled above.
         onKeyUp={(event) => event.key === " " && event.preventDefault()}
         className={cn(
-          "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border-2 bg-white px-3.5 text-left text-sm text-ink-900 transition-colors outline-none focus-visible:border-brand-500",
+          "flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border-2 bg-white px-3.5 text-left text-sm text-ink-900 transition-colors outline-none focus-visible:border-brand-500 disabled:pointer-events-none disabled:bg-brand-50/60",
           open ? "border-brand-500" : "border-brand-100 hover:border-brand-300",
         )}
       >
@@ -148,7 +150,7 @@ export function SelectMenu<T extends string>({
         aria-labelledby={labelId}
         onBeforeToggle={(event) => event.newState === "open" && setActive(selectedIndex)}
         onToggle={(event) => setOpen(event.newState === "open")}
-        className="fixed inset-auto m-0 overflow-y-auto overscroll-contain rounded-2xl border border-brand-200 bg-white p-1.5 text-ink-900 shadow-2xl"
+        className="fixed inset-auto m-0 w-max overflow-y-auto overscroll-contain rounded-2xl border border-brand-200 bg-white p-1.5 text-ink-900 shadow-2xl"
       >
         {options.map((option, index) => {
           const selected = option.value === value;

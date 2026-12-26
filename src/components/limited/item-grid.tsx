@@ -205,7 +205,7 @@ function ItemCard({
             off ? "bg-coal" : "bg-blush-500",
           )}
         >
-          {off ? t.states[state] : item.tag ? dict.shop.tags[item.tag] : null}
+          {off ? t.states[state] : item.tag ? { ...dict.shop.tags, ...t.tags }[item.tag] : null}
         </span>
       ) : null}
     </>

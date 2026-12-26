@@ -1,6 +1,6 @@
 import { defaultSmallLimiteds, LIMITED_SLUG } from "@/data/limiteds";
 import { GAMEPASS_IMAGE_FILE, gamepassImageUrl, PRODUCT_TAGS } from "@/lib/gamepass-catalog";
-import type { Product, ProductTag } from "@/types";
+import type { Product } from "@/types";
 
 /**
  * Roblox Limited items sold by trade (/limited), edited in /admin/limited (owner). Two lists: the items
@@ -28,6 +28,10 @@ export const LIMITED_LIMITS = {
   stock: 1_000_000,
 } as const;
 
+/** Labels for items for sale: the shop's, plus "PO 2-4 Hari" (sent 2-4 days after the order). */
+export const LIMITED_TAGS = [...PRODUCT_TAGS, "po-2-4"] as const;
+export type LimitedTag = (typeof LIMITED_TAGS)[number];
+
 export const SMALL_TAGS = ["popular", "cheapest", "event"] as const;
 export type SmallTag = (typeof SMALL_TAGS)[number];
 
@@ -43,7 +47,7 @@ export interface LimitedItem {
   /** Copies ever offered, ordered ones included. Shown to people: `limitedLeft()`. */
   stock: number;
   image?: string;
-  tag?: ProductTag;
+  tag?: LimitedTag;
   /** Switched off by the owner (stays visible, can't be bought). */
   soldOut?: true;
 }
@@ -184,7 +188,7 @@ export function parseLimitedCatalog(
     if (assetIdFromLimitedId(id) !== assetId || ids.has(id)) id = `limited-${assetId ?? 0}-${randomHex()}`;
     ids.add(id);
     const image = picture(row.image);
-    const tag = PRODUCT_TAGS.find((item) => item === row.tag);
+    const tag = LIMITED_TAGS.find((item) => item === row.tag);
     return {
       id,
       assetId: assetId ?? 0,

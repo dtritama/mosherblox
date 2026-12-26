@@ -253,6 +253,8 @@ export const en: Dictionary = {
     sortLabel: "Sort items",
     sorts: { store: "Store order", cheapest: "Lowest price", priciest: "Highest price" },
     available: "{count} available",
+    /** Labels only Limited items have; the others are shop.tags. */
+    tags: { "po-2-4": "Pre-order 2-4 days" },
     allItems: "All Limited items",
     noMatch: "No item called “{query}”.",
     value: "Item value {amount} Robux",

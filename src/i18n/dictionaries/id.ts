@@ -257,6 +257,8 @@ export const id = {
     sortLabel: "Urutkan item",
     sorts: { store: "Pilihan toko", cheapest: "Harga termurah", priciest: "Harga termahal" },
     available: "{count} item tersedia",
+    /** Labels only Limited items have; the others are shop.tags. */
+    tags: { "po-2-4": "PO 2-4 Hari" },
     allItems: "Semua item Limited",
     noMatch: "Tidak ada item dengan nama “{query}”.",
     value: "Nilai item {amount} Robux",

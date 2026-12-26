@@ -80,6 +80,7 @@ test("unknown pictures and tags are dropped", () => {
   const [row] = parsed({ items: [{ ...item, image: "../../etc/passwd", tag: "x", soldOut: "yes" }] }).items;
   assert.equal(row.image, undefined);
   assert.equal(row.tag, undefined);
+  assert.equal(parsed({ items: [{ ...item, tag: "po-2-4" }] }).items[0].tag, "po-2-4");
   assert.equal(row.soldOut, undefined);
 });
 

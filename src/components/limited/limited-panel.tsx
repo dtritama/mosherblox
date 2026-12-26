@@ -477,6 +477,12 @@ function ChosenItem({ item, left, titleRef }: { item: LimitedItem; left: number;
             {interpolate(t.stock, { count: formatNumber(left, locale) })}
           </span>
         </p>
+        {/* The wait is part of the deal: also here, for buyers who come by a link. */}
+        {item.tag === "po-2-4" ? (
+          <p className="mt-2 w-fit rounded-full bg-blush-500 px-2.5 py-0.5 text-xs font-bold text-snow">
+            {t.tags[item.tag]}
+          </p>
+        ) : null}
       </div>
     </div>
   );
