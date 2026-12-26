@@ -202,8 +202,7 @@ export const en: Dictionary = {
     eyebrow: "Roblox Plus",
     titleStart: "Subscribe to",
     titleHighlight: "Roblox Plus",
-    description:
-      "Pick a plan, enter your account login, pay, and our team turns the subscription on for you.",
+    description: "Pick a plan, enter your account login, pay, and our team turns the subscription on for you.",
     steps: { package: "Choose a plan", account: "Roblox login", payment: "Payment method" },
     packagesLabel: "Roblox Plus plans",
     why: {
@@ -241,7 +240,8 @@ export const en: Dictionary = {
     eyebrow: "Limited",
     titleStart: "Limited items,",
     titleHighlight: "sent by trade",
-    description: "Pick an item, get your account ready to trade, then pay. Our team sends the trade to your Roblox account.",
+    description:
+      "Pick an item, get your account ready to trade, then pay. Our team sends the trade to your Roblox account.",
     steps: {
       trade: "Get your account ready to trade",
       account: "Account details",
@@ -282,12 +282,20 @@ export const en: Dictionary = {
       small: "1 small limited of yours",
       smallHint: "Any one, as long as Roblox made it",
     },
+    freeTrade: {
+      count: "2x",
+      unit: "free trades every month",
+      title: "Roblox Plus is no longer a must!",
+      text: "Accounts without Plus can still trade. Make sure you have a free trade left before you order.",
+      action: "Check trades left",
+    },
     terms: {
       intro: "Tick all three once they're ready. If one is missing, Roblox can't process the trade.",
       plus: {
-        title: "Roblox Plus is active on my account",
-        text: "Plus lets you trade without a limit. Without it, Roblox only gives you 2 free trades a month, so keep Plus active until the trade is done.",
-        buy: "Don't have it? Get Roblox Plus",
+        title: "I have Roblox Plus or a free trade left",
+        text: "Without Plus, Roblox gives you 2 free trades each month. Make sure at least 1 is left and save it until our trade is done. If you have used them up, you need Plus or have to wait for the start of next month.",
+        check: "Check your free trades on Roblox",
+        buy: "None left? Get Roblox Plus",
       },
       small: {
         title: "I have at least 1 small limited",
@@ -323,7 +331,7 @@ export const en: Dictionary = {
     buy: "Buy this item",
     newOrder: "Start a new order",
     orderNote:
-      "Once your payment is confirmed, our team sends a trade to {account}. Keep Roblox Plus active, hold on to your small limited, then accept the trade on Roblox.",
+      "Once your payment is confirmed, our team sends a trade to {account}. Keep Roblox Plus active or a free trade available, hold on to your small limited, then accept the trade on Roblox.",
     orderNotePaid: "Our team sends a trade to {account}. Open Trades on Roblox, check the item, then accept the trade.",
   },
   shop: {

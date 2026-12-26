@@ -463,7 +463,7 @@ export const adminCopy = {
       waiting: "Kirim trade setelah pembayaran dikonfirmasi.",
       steps: [
         "Buka trade ke pembeli, tukar item ini dengan 1 small limited miliknya, lalu kirim.",
-        "Trade tidak bisa dikirim? Minta pembeli cek Roblox Plus, Trading dan Inventory visibility.",
+        "Trade tidak bisa dikirim? Minta pembeli cek Roblox Plus atau sisa jatah trade gratisnya, Trading dan Inventory visibility.",
         "Setelah diterima, upload screenshot di Bukti pengiriman, lalu tandai Selesai.",
       ],
     },

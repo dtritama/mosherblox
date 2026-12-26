@@ -14,6 +14,7 @@ import { PhoneInput } from "@/components/checkout/phone-input";
 import { PreorderConsent } from "@/components/checkout/preorder";
 import { RobloxAccountCheck } from "@/components/checkout/roblox-account-check";
 import { SubmitError } from "@/components/checkout/submit-error";
+import { FreeTradeNote } from "@/components/limited/free-trade-note";
 import { isPlainClick, ItemGrid, limitedCardId, NoItems } from "@/components/limited/item-grid";
 import { LimitedImage } from "@/components/limited/limited-image";
 import { TradeTerms } from "@/components/limited/trade-terms";
@@ -222,20 +223,23 @@ export function LimitedView({
             <EditableText path="limited.allItems" />
           </a>
         ) : (
-          <SectionHeading
-            as="h1"
-            id="limited-title"
-            eyebrow={t.eyebrow}
-            title={
-              <>
-                <EditableText path="limited.titleStart" />{" "}
-                <span className="text-highlight">
-                  <EditableText path="limited.titleHighlight" />
-                </span>
-              </>
-            }
-            description={<EditableText path="limited.description" />}
-          />
+          <div className="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_25rem] lg:items-center lg:gap-10">
+            <SectionHeading
+              as="h1"
+              id="limited-title"
+              eyebrow={t.eyebrow}
+              title={
+                <>
+                  <EditableText path="limited.titleStart" />{" "}
+                  <span className="text-highlight">
+                    <EditableText path="limited.titleHighlight" />
+                  </span>
+                </>
+              }
+              description={<EditableText path="limited.description" />}
+            />
+            <FreeTradeNote newTab={dict.contact.newTab} />
+          </div>
         )}
 
         {/* Hidden, not removed: search and sorting are still there on the way back. */}

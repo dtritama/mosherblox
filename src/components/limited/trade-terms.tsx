@@ -9,7 +9,7 @@ import { LimitedImage } from "@/components/limited/limited-image";
 import { localeHref } from "@/i18n/config";
 import { formatNumber, interpolate } from "@/i18n/format";
 import { useI18n } from "@/i18n/i18n-provider";
-import { robloxCatalogUrl, type SmallLimited, type TradeTerm } from "@/lib/limited-catalog";
+import { ROBLOX_TRADES_URL, robloxCatalogUrl, type SmallLimited, type TradeTerm } from "@/lib/limited-catalog";
 import { cn } from "@/lib/utils";
 
 const ROBLOX_TRADE_HELP = "https://en.help.roblox.com/hc/en-us/articles/203313310";
@@ -62,9 +62,16 @@ export function TradeTerms({
       <ul className="divide-y-2 divide-brand-100 overflow-hidden rounded-2xl border-2 border-brand-100">
         {row(
           "plus",
-          <Link href={localeHref(locale, "/roblox-plus")} className={linkClass}>
-            <EditableText path="limited.terms.plus.buy" />
-          </Link>,
+          <div className="flex flex-wrap gap-x-6">
+            <a href={ROBLOX_TRADES_URL} target="_blank" rel="noopener noreferrer" className={linkClass}>
+              <EditableText path="limited.terms.plus.check" />
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+              <span className="sr-only">{dict.contact.newTab}</span>
+            </a>
+            <Link href={localeHref(locale, "/roblox-plus")} className={linkClass}>
+              <EditableText path="limited.terms.plus.buy" />
+            </Link>
+          </div>,
         )}
         {row(
           "small",

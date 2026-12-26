@@ -206,8 +206,7 @@ export const id = {
     eyebrow: "Roblox Plus",
     titleStart: "Langganan",
     titleHighlight: "Roblox Plus",
-    description:
-      "Pilih paket, isi data login akun kamu, bayar, dan tim kami yang mengaktifkan langganannya.",
+    description: "Pilih paket, isi data login akun kamu, bayar, dan tim kami yang mengaktifkan langganannya.",
     steps: { package: "Pilih paket", account: "Data login Roblox", payment: "Metode pembayaran" },
     packagesLabel: "Paket Roblox Plus",
     why: {
@@ -245,7 +244,8 @@ export const id = {
     eyebrow: "Limited",
     titleStart: "Item Limited,",
     titleHighlight: "dikirim lewat trade",
-    description: "Pilih item, siapkan akunmu buat trade, lalu bayar. Admin kami yang kirim trade-nya ke akun Roblox kamu.",
+    description:
+      "Pilih item, siapkan akunmu buat trade, lalu bayar. Admin kami yang kirim trade-nya ke akun Roblox kamu.",
     steps: {
       trade: "Siapkan akunmu buat trade",
       account: "Data akun",
@@ -286,12 +286,20 @@ export const id = {
       small: "1 small limited punyamu",
       smallHint: "Bebas yang mana, asal Limited buatan Roblox",
     },
+    freeTrade: {
+      count: "2x",
+      unit: "trade gratis tiap bulan",
+      title: "Sekarang nggak wajib Roblox Plus!",
+      text: "Akun tanpa Plus tetap bisa trade. Pastikan jatahmu masih ada sebelum pesan.",
+      action: "Cek sisa jatah trade",
+    },
     terms: {
       intro: "Centang tiga syarat ini kalau sudah siap. Kalau ada yang kurang, Roblox nggak bisa memproses trade-nya.",
       plus: {
-        title: "Roblox Plus aktif di akunku",
-        text: "Plus bikin kamu bisa trade tanpa batas. Tanpa Plus, Roblox cuma kasih 2 trade gratis per bulan, jadi pastikan Plus-mu aktif sampai trade selesai.",
-        buy: "Belum punya? Beli Roblox Plus",
+        title: "Punya Roblox Plus atau jatah trade gratis",
+        text: "Tanpa Plus, kamu dapat 2 trade gratis dari Roblox tiap bulan. Pastikan masih ada sisa minimal 1 dan simpan sampai trade dari kami selesai. Kalau sudah habis, kamu butuh Plus atau tunggu awal bulan depan.",
+        check: "Cek sisa jatah trade di Roblox",
+        buy: "Jatah habis? Beli Roblox Plus",
       },
       small: {
         title: "Aku punya minimal 1 small limited",
@@ -328,7 +336,7 @@ export const id = {
     buy: "Beli item ini",
     newOrder: "Buat pesanan baru",
     orderNote:
-      "Setelah pembayaran dikonfirmasi, admin kirim trade ke {account}. Biarkan Roblox Plus aktif, jangan lepas small limited-mu, lalu terima trade-nya di Roblox.",
+      "Setelah pembayaran dikonfirmasi, admin kirim trade ke {account}. Pastikan Roblox Plus aktif atau jatah trade gratismu masih ada, jangan lepas small limited-mu, lalu terima trade-nya di Roblox.",
     orderNotePaid:
       "Admin kirim trade ke {account}. Cek menu Trade di Roblox, pastikan item-nya benar, lalu terima trade-nya.",
   },

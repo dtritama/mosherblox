@@ -121,6 +121,9 @@ export function parseRobloxAssetId(input: unknown): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+/** The buyer's own trades on Roblox; also shows how many free trades are left this month. */
+export const ROBLOX_TRADES_URL = "https://www.roblox.com/trades";
+
 export const robloxCatalogUrl = (assetId: number) => `https://www.roblox.com/catalog/${assetId}`;
 
 /** Which Roblox item an order's option id is about (still known after the item left the catalog). */
