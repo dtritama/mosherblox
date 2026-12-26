@@ -41,19 +41,22 @@ export function AdminShell({
   return (
     <>
       <header className="sticky top-0 z-20 border-b border-brand-100 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-x-3 px-4 pt-1 sm:px-6 lg:h-16 lg:flex-nowrap lg:pt-0">
-          <Link
-            href="/admin"
-            className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:outline-none"
-          >
-            <Logo eager height={32} />
-            <span className="hidden rounded-full bg-ink-900 px-2 py-0.5 text-[11px] font-bold tracking-wider text-white uppercase sm:inline">
-              Admin
-            </span>
-          </Link>
+        <div className="mx-auto flex max-w-[120rem] flex-wrap items-center gap-x-3 px-4 pt-1 sm:px-6 lg:h-16 lg:flex-nowrap lg:pt-0">
+          {/* Both sides take the same width from lg, so the list sits in the middle of the page. */}
+          <div className="flex shrink-0 lg:flex-1">
+            <Link
+              href="/admin"
+              className="flex min-h-11 shrink-0 items-center gap-2 rounded-xl focus-visible:ring-2 focus-visible:ring-brand-400 focus-visible:outline-none"
+            >
+              <Logo eager height={32} />
+              <span className="hidden rounded-full bg-ink-900 px-2 py-0.5 text-[11px] font-bold tracking-wider text-white uppercase sm:inline">
+                Admin
+              </span>
+            </Link>
+          </div>
           <nav
             aria-label="Admin"
-            className="order-last -mx-2 no-scrollbar flex w-full min-w-0 gap-0.5 overflow-x-auto pb-1 lg:order-none lg:mx-0 lg:ml-2 lg:w-auto lg:gap-0.5 lg:pb-0"
+            className="order-last -mx-2 no-scrollbar flex w-full min-w-0 justify-center-safe gap-0.5 overflow-x-auto pb-1 lg:order-none lg:mx-0 lg:w-auto lg:gap-0.5 lg:pb-0"
           >
             {(
               [
@@ -82,7 +85,7 @@ export function AdminShell({
               </Link>
             ))}
           </nav>
-          <div className="ml-auto flex shrink-0 items-center gap-1">
+          <div className="ml-auto flex shrink-0 items-center justify-end gap-1 lg:flex-1">
             <Suspense fallback={null}>
               <StoreStatus admin={admin} />
             </Suspense>
@@ -91,12 +94,12 @@ export function AdminShell({
               href="/id"
               target="_blank"
               rel="noopener"
-              className="hidden h-11 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-500 hover:bg-brand-50 hover:text-ink-900 md:inline-flex lg:hidden 2xl:inline-flex"
+              className="hidden h-11 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm text-ink-500 hover:bg-brand-50 hover:text-ink-900 md:inline-flex lg:hidden min-[120rem]:inline-flex"
             >
               {t.site}
               <ExternalLink className="size-3.5" aria-hidden="true" />
             </a>
-            <span className="hidden max-w-40 truncate px-2 text-sm text-ink-500 sm:inline lg:hidden 2xl:inline" title={admin.email}>
+            <span className="hidden max-w-40 truncate px-2 text-sm text-ink-500 sm:inline lg:hidden min-[120rem]:inline" title={admin.email}>
               {admin.name}
             </span>
             <form action={logoutAction}>
