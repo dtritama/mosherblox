@@ -259,6 +259,8 @@ export const en: Dictionary = {
     noMatch: "No item called “{query}”.",
     value: "Item value {amount} Robux",
     stock: "{count} left",
+    sold: "Sold: {count} items",
+    soldOne: "Sold: {count} item",
     states: { held: "On hold", sold: "Sold", soldOut: "Sold out" },
     heldHint: "An item on hold comes back if its order isn't paid.",
     viewOnRoblox: "View on Roblox",

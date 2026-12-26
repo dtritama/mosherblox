@@ -263,6 +263,8 @@ export const id = {
     noMatch: "Tidak ada item dengan nama “{query}”.",
     value: "Nilai item {amount} Robux",
     stock: "Stok {count}",
+    sold: "Terjual: {count} item",
+    soldOne: "Terjual: {count} item",
     states: { held: "Lagi dipesan", sold: "Terjual", soldOut: "Stok habis" },
     heldHint: "Item yang lagi dipesan muncul lagi kalau pesanannya nggak dibayar.",
     viewOnRoblox: "Lihat di Roblox",

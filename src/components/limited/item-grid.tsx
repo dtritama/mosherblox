@@ -60,6 +60,8 @@ export function ItemGrid({
         Number(a.state !== "available") - Number(b.state !== "available") ||
         (sort === "store" ? 0 : (a.item.price - b.item.price) * (sort === "cheapest" ? 1 : -1)),
     );
+  // Real orders only. Once something sold, every card keeps the line's space so the prices stay level.
+  const anySold = items.some((item) => holds[item.id]?.sold);
   const available = cards.filter(({ state }) => state === "available").length;
 
   return (
@@ -112,6 +114,7 @@ export function ItemGrid({
               item={item}
               state={state}
               left={limitedLeft(item, holds)}
+              sold={anySold ? (holds[item.id]?.sold ?? 0) : null}
               href={itemHref(item.id)}
               onOpen={onOpen}
             />
@@ -137,12 +140,15 @@ function ItemCard({
   item,
   state,
   left,
+  sold,
   href,
   onOpen,
 }: {
   item: LimitedItem;
   state: LimitedState;
   left: number;
+  /** Copies paid or delivered; null = nothing in the shop sold yet, so no line at all. */
+  sold: number | null;
   href: string;
   onOpen: (id: string) => void;
 }) {
@@ -196,6 +202,11 @@ function ItemCard({
             </span>
           ) : null}
         </span>
+        {sold !== null ? (
+          <span className="mt-1 min-h-4 text-xs text-ink-500 tabular-nums">
+            {sold > 0 ? <SoldCount text={sold === 1 ? t.soldOne : t.sold} count={formatNumber(sold, locale)} /> : null}
+          </span>
+        ) : null}
       </span>
       {/* On the card's top edge, like the badges on the Robux amounts. */}
       {off || item.tag ? (
@@ -232,6 +243,18 @@ function ItemCard({
     >
       {content}
     </m.a>
+  );
+}
+
+/** "Terjual: {count} item" with the number standing out. */
+function SoldCount({ text, count }: { text: string; count: string }) {
+  const [before, after] = text.split("{count}");
+  return (
+    <>
+      {before}
+      <strong className="font-bold text-brand-700">{count}</strong>
+      {after}
+    </>
   );
 }
 
