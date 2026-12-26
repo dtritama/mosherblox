@@ -3,6 +3,7 @@
 import { ArrowUp, Flame, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import Image from "next/image";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { useStoreSettings } from "@/components/providers/settings-provider";
 import { useTopUp } from "@/components/topup/topup-provider";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,7 @@ export function GamepassList({ slug }: { slug: string }) {
           <p className="mt-1 text-sm text-ink-500 sm:text-base">{game.description[locale]}</p>
           <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-brand-700">
             <ShieldCheck className="size-4" aria-hidden="true" />
-            {t.passesDescription}
+            <EditableText path="gamepass.passesDescription" />
           </p>
         </div>
         <a
@@ -59,7 +60,7 @@ export function GamepassList({ slug }: { slug: string }) {
           className="inline-flex shrink-0 items-center gap-1.5 self-start rounded-xl border border-brand-200 bg-white px-3 py-2 text-sm font-semibold text-ink-700 transition-colors hover:border-brand-400 hover:text-ink-900 sm:self-center"
         >
           <ArrowUp className="size-4" aria-hidden="true" />
-          {t.changeGame}
+          <EditableText path="gamepass.changeGame" />
         </a>
       </div>
 
@@ -92,7 +93,7 @@ export function GamepassList({ slug }: { slug: string }) {
                   {pass.popular ? (
                     <span className="inline-flex items-center gap-1 rounded-full bg-brand-100 px-2 py-0.5 text-[11px] font-bold text-brand-800">
                       <Sparkles className="size-3" aria-hidden="true" />
-                      {t.popular}
+                      <EditableText path="gamepass.popular" />
                     </span>
                   ) : null}
                 </div>
@@ -116,7 +117,7 @@ export function GamepassList({ slug }: { slug: string }) {
                 ) : (
                   <Button size="sm" onClick={() => openTopUp(`${GAMEPASS_SLUG_PREFIX}${game.slug}`, pass.id)}>
                     <Zap className="size-4" aria-hidden="true" />
-                    {t.buy}
+                    <EditableText path="gamepass.buy" />
                   </Button>
                 )}
               </div>

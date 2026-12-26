@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { CheckOrder } from "@/components/orders/check-order";
 import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -34,10 +35,13 @@ export default async function CheckOrderPage() {
           eyebrow={t.eyebrow}
           title={
             <>
-              {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+              <EditableText path="checkOrder.titleStart" />{" "}
+              <span className="text-highlight">
+                <EditableText path="checkOrder.titleHighlight" />
+              </span>
             </>
           }
-          description={t.description}
+          description={<EditableText path="checkOrder.description" />}
           className="lg:sticky lg:top-32"
         />
         {/* useSearchParams (?id= prefill) needs a Suspense boundary for static rendering. */}

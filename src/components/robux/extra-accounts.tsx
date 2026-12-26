@@ -3,6 +3,7 @@
 import { AnimatePresence, m } from "motion/react";
 import { Plus, UserPlus, X } from "lucide-react";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { Field, inputClass } from "@/components/checkout/form-parts";
 import { RobloxAccountCheck } from "@/components/checkout/roblox-account-check";
 import { RobuxIcon } from "@/components/ui/robux-icon";
@@ -185,7 +186,9 @@ export function ExtraAccounts({
             )}
           </span>
           <span className="min-w-0">
-            <span className="block text-sm font-semibold text-ink-900">{t.add}</span>
+            <span className="block text-sm font-semibold text-ink-900">
+              <EditableText path="robux.extra.add" />
+            </span>
             <span className="block text-xs text-ink-500">{interpolate(t.addHint, { max: MAX_GROUP_ACCOUNTS })}</span>
           </span>
         </button>

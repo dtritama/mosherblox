@@ -16,6 +16,7 @@ import { defaultBanners } from "@/lib/banners";
 import { readText, TEXT_GROUPS, type FaqItemContent, type SiteContent } from "@/lib/site-content";
 import { cn } from "@/lib/utils";
 import { requireAdmin } from "@/server/auth/admin";
+import { getGamepassCatalog } from "@/server/gamepasses";
 import { getFreshContent, type ContentMeta } from "@/server/site-content";
 
 export const metadata: Metadata = { title: adminCopy.content.title };
@@ -52,6 +53,8 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/content">, "sear
     return null;
   });
 
+  const gameSlug = (await getGamepassCatalog())[0]?.slug;
+
   return (
     <AdminShell admin={admin} current="content">
       <h1 className="text-2xl font-bold text-ink-900">{t.title}</h1>
@@ -87,6 +90,7 @@ async function Content({ searchParams }: Pick<PageProps<"/admin/content">, "sear
             texts: data.content.texts,
           }}
           defaultTexts={defaultTexts}
+          gameSlug={gameSlug}
           owner={isOwner}
         />
       ) : data ? (

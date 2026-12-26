@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { Field, inputClass, Step, SummaryRow } from "@/components/checkout/form-parts";
 import { OrderSuccess } from "@/components/checkout/order-success";
 import { PaymentPicker } from "@/components/checkout/payment-picker";
@@ -204,10 +205,13 @@ export function PlusPanel({ className }: { className?: string }) {
           eyebrow={t.eyebrow}
           title={
             <>
-              {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+              <EditableText path="plus.titleStart" />{" "}
+              <span className="text-highlight">
+                <EditableText path="plus.titleHighlight" />
+              </span>
             </>
           }
-          description={t.description}
+          description={<EditableText path="plus.description" />}
         />
 
         <Reveal className="mt-10 overflow-clip rounded-[2rem] border border-brand-100 bg-white shadow-xl shadow-brand-900/5">
@@ -236,7 +240,7 @@ export function PlusPanel({ className }: { className?: string }) {
                   ) : null}
 
                   {/* 1 — Plan */}
-                  <Step number={1} title={t.steps.package} error={errorText(errors.option)}>
+                  <Step number={1} title={<EditableText path="plus.steps.package" />} error={errorText(errors.option)}>
                     <fieldset className="grid gap-3 sm:grid-cols-3">
                       <legend className="sr-only">{t.packagesLabel}</legend>
                       {product.options.map((item) => {
@@ -285,25 +289,27 @@ export function PlusPanel({ className }: { className?: string }) {
                   </Step>
 
                   {/* 2 — Roblox login */}
-                  <Step number={2} title={t.steps.account}>
+                  <Step number={2} title={<EditableText path="plus.steps.account" />}>
                     <div className="rounded-2xl border border-blush-200 bg-blush-50/70 p-4 text-sm">
                       <p className="flex items-center gap-2 font-semibold text-ink-900">
                         <KeyRound className="size-4 shrink-0 text-blush-500" aria-hidden="true" />
-                        {t.why.title}
+                        <EditableText path="plus.why.title" />
                       </p>
-                      <p className="mt-1.5 text-ink-700">{t.why.body}</p>
+                      <p className="mt-1.5 text-ink-700">
+                        <EditableText path="plus.why.body" />
+                      </p>
                       <ul className="mt-2 grid gap-1.5 text-ink-700">
                         <li className="flex gap-2">
                           <Lock className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden="true" />
-                          {t.why.encrypted}
+                          <EditableText path="plus.why.encrypted" />
                         </li>
                         <li className="flex gap-2">
                           <Trash2 className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden="true" />
-                          {t.why.deleted}
+                          <EditableText path="plus.why.deleted" />
                         </li>
                         <li className="flex gap-2">
                           <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden="true" />
-                          {t.why.after}
+                          <EditableText path="plus.why.after" />
                         </li>
                       </ul>
                     </div>
@@ -405,7 +411,7 @@ export function PlusPanel({ className }: { className?: string }) {
                     {/* Backup codes: five boxes, or one photo instead */}
                     <div role="group" aria-labelledby={codesLabelId} aria-describedby={codesMessageId} className="mt-4">
                       <p id={codesLabelId} className="mb-1.5 text-sm font-medium text-ink-700">
-                        {t.backup.label}
+                        <EditableText path="plus.backup.label" />
                       </p>
                       <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
                         {draft.backupCodes.map((code, index) => (
@@ -445,12 +451,12 @@ export function PlusPanel({ className }: { className?: string }) {
                         )}
                         role={errors.backupCodes ? "alert" : undefined}
                       >
-                        {errorText(errors.backupCodes) ?? t.backup.hint}
+                        {errorText(errors.backupCodes) ?? <EditableText path="plus.backup.hint" />}
                       </p>
 
                       <div className="my-3 flex items-center gap-3 text-xs font-semibold tracking-wider text-ink-500 uppercase">
                         <span className="h-px flex-1 bg-brand-100" aria-hidden="true" />
-                        {t.backup.or}
+                        <EditableText path="plus.backup.or" />
                         <span className="h-px flex-1 bg-brand-100" aria-hidden="true" />
                       </div>
 
@@ -489,8 +495,12 @@ export function PlusPanel({ className }: { className?: string }) {
                             <ImagePlus className="size-5" aria-hidden="true" />
                           </span>
                           <span className="min-w-0">
-                            <span className="block text-sm font-semibold text-ink-900">{t.backup.upload}</span>
-                            <span className="block text-xs text-ink-500">{t.backup.uploadHint}</span>
+                            <span className="block text-sm font-semibold text-ink-900">
+                              <EditableText path="plus.backup.upload" />
+                            </span>
+                            <span className="block text-xs text-ink-500">
+                              <EditableText path="plus.backup.uploadHint" />
+                            </span>
                           </span>
                         </label>
                       )}
@@ -498,7 +508,7 @@ export function PlusPanel({ className }: { className?: string }) {
                   </Step>
 
                   {/* 3 — Payment */}
-                  <Step number={3} title={t.steps.payment} error={errorText(errors.payment)}>
+                  <Step number={3} title={<EditableText path="plus.steps.payment" />} error={errorText(errors.payment)}>
                     <PaymentPicker
                       name="plus-payment"
                       value={draft.paymentId}

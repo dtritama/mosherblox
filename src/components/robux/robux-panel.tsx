@@ -20,6 +20,7 @@ import { useSearchParams } from "next/navigation";
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { Field, inputClass, Step, SummaryRow } from "@/components/checkout/form-parts";
 import { OrderSuccess } from "@/components/checkout/order-success";
 import { PaymentPicker } from "@/components/checkout/payment-picker";
@@ -301,10 +302,13 @@ export function RobuxPanel({ className }: { className?: string }) {
           eyebrow={t.eyebrow}
           title={
             <>
-              {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+              <EditableText path="robux.titleStart" />{" "}
+              <span className="text-highlight">
+                <EditableText path="robux.titleHighlight" />
+              </span>
             </>
           }
-          description={t.description}
+          description={<EditableText path="robux.description" />}
         />
 
         <Reveal className="mt-10 overflow-clip rounded-[2rem] border border-brand-100 bg-white shadow-xl shadow-brand-900/5">
@@ -327,7 +331,7 @@ export function RobuxPanel({ className }: { className?: string }) {
                   {/* First thing in the form, so nobody fills it in for nothing. */}
                   <StoreClosedNotice show={closedMeanwhile} />
                   {/* 1 — Method */}
-                  <Step number={1} title={t.steps.method}>
+                  <Step number={1} title={<EditableText path="robux.steps.method" />}>
                     <fieldset className="grid gap-3 sm:grid-cols-2">
                       <legend className="sr-only">{t.steps.method}</legend>
                       {robuxConfig.methods.map((option) => {
@@ -367,13 +371,15 @@ export function RobuxPanel({ className }: { className?: string }) {
                             {featured ? (
                               <span className="absolute -top-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-blush-500 px-2 py-0.5 text-[11px] font-bold text-snow shadow-sm">
                                 <Flame className="size-3" aria-hidden="true" />
-                                {t.methods.popular}
+                                <EditableText path="robux.methods.popular" />
                               </span>
                             ) : null}
                             <span className="min-w-0">
-                              <span className="block font-semibold text-ink-900">{t.methods[option.id].name}</span>
+                              <span className="block font-semibold text-ink-900">
+                                <EditableText path={`robux.methods.${option.id}.name`} />
+                              </span>
                               <span className="mt-0.5 block text-xs text-ink-500">
-                                {t.methods[option.id].description}
+                                <EditableText path={`robux.methods.${option.id}.description`} />
                               </span>
                               {out ? (
                                 <span className="mt-2 inline-block rounded-full bg-coal px-2 py-0.5 text-xs font-semibold text-snow">
@@ -414,16 +420,16 @@ export function RobuxPanel({ className }: { className?: string }) {
                           <div className="mt-3 rounded-2xl border border-blush-200 bg-blush-50/70 p-4 text-sm">
                             <p className="flex items-center gap-2 font-semibold text-ink-900">
                               <KeyRound className="size-4 text-blush-500" aria-hidden="true" />
-                              {t.requirements.title}
+                              <EditableText path="robux.requirements.title" />
                             </p>
                             <ul className="mt-2 grid gap-1.5 text-ink-700">
                               <li className="flex gap-2">
                                 <ShieldCheck className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden="true" />
-                                {t.requirements.twoStep}
+                                <EditableText path="robux.requirements.twoStep" />
                               </li>
                               <li className="flex gap-2">
                                 <BadgeCheck className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden="true" />
-                                {t.requirements.age}
+                                <EditableText path="robux.requirements.age" />
                               </li>
                               <li className="flex gap-2">
                                 <Info className="mt-0.5 size-4 shrink-0 text-brand-600" aria-hidden="true" />
@@ -459,7 +465,9 @@ export function RobuxPanel({ className }: { className?: string }) {
                               >
                                 {draft.confirmed2sv ? <Check className="size-3.5" /> : null}
                               </span>
-                              <span className="font-medium text-ink-900">{t.requirements.confirm}</span>
+                              <span className="font-medium text-ink-900">
+                                <EditableText path="robux.requirements.confirm" />
+                              </span>
                             </label>
                             {errors.confirm2sv ? (
                               <p role="alert" className="mt-1.5 text-xs font-medium text-blush-700">
@@ -475,7 +483,7 @@ export function RobuxPanel({ className }: { className?: string }) {
                   {/* 2 — Amount */}
                   <Step
                     number={2}
-                    title={t.steps.amount}
+                    title={<EditableText path="robux.steps.amount" />}
                     error={overStock ? interpolate(t.overStock, { amount: n(robuxStock) }) : errorText(errors.amount)}
                     aside={robuxStock !== null ? interpolate(t.stock, { amount: n(robuxStock) }) : undefined}
                   >
@@ -591,7 +599,7 @@ export function RobuxPanel({ className }: { className?: string }) {
                   </Step>
 
                   {/* 3 — Account */}
-                  <Step number={3} title={t.steps.account}>
+                  <Step number={3} title={<EditableText path="robux.steps.account" />}>
                     <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                       <div className="min-w-0">
                         <Field
@@ -664,7 +672,11 @@ export function RobuxPanel({ className }: { className?: string }) {
                   </Step>
 
                   {/* 4 — Payment */}
-                  <Step number={4} title={t.steps.payment} error={errorText(errors.payment)}>
+                  <Step
+                    number={4}
+                    title={<EditableText path="robux.steps.payment" />}
+                    error={errorText(errors.payment)}
+                  >
                     <PaymentPicker
                       name="robux-payment"
                       value={draft.paymentId}

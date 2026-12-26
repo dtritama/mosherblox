@@ -4,6 +4,7 @@ import { m } from "motion/react";
 import { ArrowUpRight, MessageCircle, Search } from "lucide-react";
 import { useId, useState, type MouseEvent } from "react";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { inputClass } from "@/components/checkout/form-parts";
 import { LimitedImage } from "@/components/limited/limited-image";
 import { useStoreSettings } from "@/components/providers/settings-provider";
@@ -238,7 +239,6 @@ function ItemCard({
 function AskCard() {
   const { dict } = useI18n();
   const { contact } = useStoreSettings();
-  const t = dict.limited.ask;
   const tilt = useTilt(8);
   return (
     <m.a
@@ -252,10 +252,14 @@ function AskCard() {
       <span className="grid size-12 place-items-center rounded-2xl bg-coal text-snow transition-transform duration-500 motion-safe:group-hover:scale-110 motion-safe:group-hover:-rotate-6">
         <MessageCircle className="size-6" aria-hidden="true" />
       </span>
-      <span className="mt-auto pt-6 text-lg leading-tight font-bold sm:text-xl">{t.title}</span>
-      <span className="mt-2 text-sm leading-snug">{t.text}</span>
+      <span className="mt-auto pt-6 text-lg leading-tight font-bold sm:text-xl">
+        <EditableText path="limited.ask.title" />
+      </span>
+      <span className="mt-2 text-sm leading-snug">
+        <EditableText path="limited.ask.text" />
+      </span>
       <span className="mt-4 inline-flex items-center gap-1 text-sm font-bold underline decoration-2 underline-offset-4">
-        {t.action}
+        <EditableText path="limited.ask.action" />
         <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
         <span className="sr-only">{dict.contact.newTab}</span>
       </span>
@@ -273,8 +277,12 @@ export function NoItems() {
   const t = dict.limited.empty;
   return (
     <div className="rounded-2xl border-2 border-dashed border-brand-200 p-5 sm:p-6">
-      <p className="font-bold text-ink-900">{t.title}</p>
-      <p className="mt-1 max-w-lg text-sm text-ink-500">{t.text}</p>
+      <p className="font-bold text-ink-900">
+        <EditableText path="limited.empty.title" />
+      </p>
+      <p className="mt-1 max-w-lg text-sm text-ink-500">
+        <EditableText path="limited.empty.text" />
+      </p>
       <a
         href={askUrl(contact.whatsapp, t.message)}
         target="_blank"

@@ -115,7 +115,7 @@ Rules:
   `useStoreSettings().gamepassGames`; `lib/catalog.ts` lookups take the list as an argument. Pass ids are kept
   (stock switches point at them); a saved game's slug can't change. `proxy.ts` checks game slugs against the DB
   (30 s cache) so new games don't 404. Stock ("Stok habis") stays in /admin/settings.
-- **Home content** (`/admin/content`, owner only): banners, contact links, FAQ and section texts, each
+- **Store content** (`/admin/content`, owner only): banners, contact links, FAQ and the texts of every store page, each
   in id + en (empty en → id for FAQ/banner alt, built-in text for section texts). `lib/site-content.ts`
   (types, `TEXT_GROUPS` = the editable dictionary paths, shared validation), `server/site-content.ts`
   (`getSiteContent()` cached, tag `content`), `server/admin/content-actions.ts`. Defaults stay in code;
@@ -125,7 +125,7 @@ Rules:
   Uploaded banners: `UPLOAD_DIR/banners`, served by `app/banners/[file]`. To make another text
   editable, add its path to `TEXT_GROUPS` (not texts with {placeholders}) **and** render it with
   `<EditableText path="…" />`. **Visual editor** (default tab; "Formulir" = the old form, `?mode=form`):
-  `components/admin/visual-content-editor.tsx` shows the real `/id` or `/en` in an iframe (phone 390 / desktop 1440,
+  `components/admin/visual-content-editor.tsx` shows the real store page (picker: `PAGES`; `/limited?item=preview` = the Limited steps) in `id` or `en` in an iframe (phone 390 / desktop 1440,
   scaled) and holds the draft; the page's edit mode (`components/content-edit/edit-mode.tsx`, `ContentEditMode` in
   the `[lang]` layout) switches on only inside `/admin/content` (same-origin parent), lays the draft over the built-in
   dictionary, makes `EditableText` typeable, shows FAQ / banner edit controls (`banner-edit-strip.tsx`) and blocks

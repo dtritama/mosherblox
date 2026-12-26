@@ -4,7 +4,7 @@ import type { Dictionary } from "@/i18n/dictionaries/id";
 import { normalizeWhatsapp } from "@/lib/validation";
 
 /**
- * Home page content the owner edits in /admin/content: banners, contact, FAQ and section texts.
+ * Store content the owner edits in /admin/content: banners, contact, FAQ and the texts of every page.
  * Defaults stay in code (src/data/banners.ts, src/config/site.ts, the dictionaries); only edits are
  * stored. Pure: the admin editor and the server share the same validation.
  */
@@ -108,6 +108,9 @@ const cards = (path: string, count: number, label: string): TextField[] =>
     { path: `${path}.${i}.description`, label: `${label} ${i + 1}: isi`, multiline: true },
   ]).flat();
 
+const steps = (section: string, keys: string[]): TextField[] =>
+  keys.map((key, i) => ({ path: `${section}.steps.${key}`, label: `Langkah ${i + 1}: judul` }));
+
 /** Texts with {placeholders} (prices, limits) are left out on purpose: they follow the real numbers. */
 export const TEXT_GROUPS: TextGroup[] = [
   {
@@ -123,7 +126,7 @@ export const TEXT_GROUPS: TextGroup[] = [
   },
   {
     id: "robuxTeaser",
-    title: "Robux",
+    title: "Robux (halaman depan)",
     fields: [
       ...heading("robuxTeaser"),
       { path: "robuxTeaser.howTitle", label: "Judul cara kerja" },
@@ -177,6 +180,100 @@ export const TEXT_GROUPS: TextGroup[] = [
       { path: "footer.description", label: "Tentang toko", multiline: true },
       { path: "footer.hours", label: "Jam buka" },
     ],
+  },
+  {
+    id: "robuxPage",
+    title: "Halaman Robux",
+    fields: [
+      ...heading("robux"),
+      ...steps("robux", ["method", "amount", "account", "payment"]),
+      { path: "robux.methods.send-username.name", label: "Via Send Username: nama" },
+      { path: "robux.methods.send-username.description", label: "Via Send Username: isi", multiline: true },
+      { path: "robux.methods.gamepass.name", label: "Via Gamepass: nama" },
+      { path: "robux.methods.gamepass.description", label: "Via Gamepass: isi", multiline: true },
+      { path: "robux.methods.popular", label: "Label metode unggulan" },
+      { path: "robux.requirements.title", label: "Syarat: judul" },
+      { path: "robux.requirements.twoStep", label: "Syarat: 2-Step Verification", multiline: true },
+      { path: "robux.requirements.age", label: "Syarat: umur", multiline: true },
+      { path: "robux.requirements.confirm", label: "Syarat: teks centang", multiline: true },
+      { path: "robux.extra.add", label: "Tombol tambah akun" },
+    ],
+  },
+  {
+    id: "plusPage",
+    title: "Halaman Roblox Plus",
+    fields: [
+      ...heading("plus"),
+      ...steps("plus", ["package", "account", "payment"]),
+      { path: "plus.why.title", label: "Penjelasan login: judul" },
+      { path: "plus.why.body", label: "Penjelasan login: isi", multiline: true },
+      { path: "plus.why.encrypted", label: "Penjelasan login: poin 1", multiline: true },
+      { path: "plus.why.deleted", label: "Penjelasan login: poin 2", multiline: true },
+      { path: "plus.why.after", label: "Penjelasan login: poin 3", multiline: true },
+      { path: "plus.backup.label", label: "Backup code: judul" },
+      { path: "plus.backup.hint", label: "Backup code: petunjuk", multiline: true },
+      { path: "plus.backup.or", label: "Backup code: atau" },
+      { path: "plus.backup.upload", label: "Upload foto: tombol" },
+      { path: "plus.backup.uploadHint", label: "Upload foto: petunjuk", multiline: true },
+    ],
+  },
+  {
+    id: "gamepassPage",
+    title: "Halaman Gamepass",
+    fields: [
+      ...heading("gamepass"),
+      { path: "gamepass.selectPrompt.title", label: "Belum pilih game: judul" },
+      { path: "gamepass.selectPrompt.description", label: "Belum pilih game: isi", multiline: true },
+      { path: "gamepass.passesDescription", label: "Isi game: keterangan" },
+      { path: "gamepass.changeGame", label: "Isi game: tombol ganti game" },
+      { path: "gamepass.popular", label: "Isi game: label populer" },
+      { path: "gamepass.buy", label: "Isi game: tombol beli" },
+    ],
+  },
+  {
+    id: "limitedPage",
+    title: "Halaman Limited",
+    fields: [
+      ...heading("limited"),
+      { path: "limited.ask.title", label: "Kartu tanya CS: judul" },
+      { path: "limited.ask.text", label: "Kartu tanya CS: isi", multiline: true },
+      { path: "limited.ask.action", label: "Kartu tanya CS: tombol" },
+      { path: "limited.empty.title", label: "Belum ada item: judul" },
+      { path: "limited.empty.text", label: "Belum ada item: isi", multiline: true },
+      { path: "limited.allItems", label: "Link kembali ke semua item" },
+      ...steps("limited", ["trade", "account", "payment"]),
+      { path: "limited.window.title", label: "Isi trade: judul" },
+      { path: "limited.window.get", label: "Isi trade: yang didapat" },
+      { path: "limited.window.any", label: "Isi trade: belum ada item" },
+      { path: "limited.viewOnRoblox", label: "Isi trade: link ke Roblox" },
+      { path: "limited.window.give", label: "Isi trade: yang dikasih" },
+      { path: "limited.window.small", label: "Isi trade: small limited" },
+      { path: "limited.window.smallHint", label: "Isi trade: keterangan small limited" },
+      { path: "limited.terms.intro", label: "Syarat: pengantar", multiline: true },
+      { path: "limited.terms.plus.title", label: "Syarat Plus: judul" },
+      { path: "limited.terms.plus.text", label: "Syarat Plus: isi", multiline: true },
+      { path: "limited.terms.plus.buy", label: "Syarat Plus: link beli" },
+      { path: "limited.terms.small.title", label: "Syarat small limited: judul" },
+      { path: "limited.terms.small.text", label: "Syarat small limited: isi", multiline: true },
+      { path: "limited.terms.small.examples", label: "Syarat small limited: judul contoh" },
+      { path: "limited.terms.small.hold", label: "Syarat small limited: catatan", multiline: true },
+      { path: "limited.terms.settings.title", label: "Syarat pengaturan: judul" },
+      { path: "limited.terms.settings.text", label: "Syarat pengaturan: isi", multiline: true },
+      { path: "limited.terms.settings.guide", label: "Panduan: judul" },
+      ...Array.from({ length: 4 }, (_, i) => ({
+        path: `limited.terms.settings.steps.${i}`,
+        label: `Panduan: langkah ${i + 1}`,
+        multiline: true,
+      })),
+      { path: "limited.terms.settings.tip", label: "Panduan: tips", multiline: true },
+      { path: "limited.terms.settings.source", label: "Panduan: link resmi" },
+      { path: "limited.username", label: "Petunjuk username", multiline: true },
+    ],
+  },
+  {
+    id: "checkOrderPage",
+    title: "Halaman Cek Pesanan",
+    fields: [...heading("checkOrder"), { path: "checkOrder.submit", label: "Tombol cek" }],
   },
 ];
 

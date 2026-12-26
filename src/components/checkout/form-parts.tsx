@@ -20,7 +20,7 @@ export function Step({
   children,
 }: {
   number: number;
-  title: string;
+  title: ReactNode;
   error?: string;
   /** Extra content on the right of the title (e.g. a hint). Hidden while an error shows. */
   aside?: ReactNode;

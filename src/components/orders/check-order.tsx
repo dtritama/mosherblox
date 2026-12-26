@@ -15,6 +15,7 @@ import {
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { Field, inputClass, SummaryRow } from "@/components/checkout/form-parts";
 import { PreorderNote } from "@/components/checkout/preorder";
 import { PaymentStep } from "@/components/checkout/payment-step";
@@ -190,7 +191,7 @@ export function CheckOrder() {
                 ) : (
                   <Search className="size-4" aria-hidden="true" />
                 )}
-                {searching ? t.searching : t.submit}
+                {searching ? t.searching : <EditableText path="checkOrder.submit" />}
               </Button>
             </m.form>
           )}

@@ -15,6 +15,7 @@ import {
 import { adminCopy } from "@/app/admin/copy";
 import { HeroDesignPicker } from "@/components/admin/hero-design-picker";
 import { Button } from "@/components/ui/button";
+import { SelectMenu } from "@/components/ui/select-menu";
 import { orderConfig } from "@/data/orders";
 import { locales, type Locale, type LocalizedText } from "@/i18n/config";
 import { interpolate } from "@/i18n/format";
@@ -63,6 +64,19 @@ const FIELDS: Field[] = ["hero", "banners", "contact", "faq", "texts"];
 const DEVICES = { phone: 390, desktop: 1440 } as const;
 type Device = keyof typeof DEVICES;
 
+/** Store pages the preview can show; each is a path after the locale. */
+const PAGES = {
+  home: "",
+  robux: "/robux",
+  plus: "/roblox-plus",
+  gamepass: "/gamepass",
+  gamepassGame: "/gamepass/",
+  limited: "/limited",
+  limitedSteps: "/limited?item=preview",
+  checkOrder: "/check-order",
+} as const;
+type Page = keyof typeof PAGES;
+
 const LABELS = new Map(
   TEXT_GROUPS.flatMap((group) => group.fields.map((field) => [field.path, { group: group.title, ...field }] as const)),
 );
@@ -85,23 +99,28 @@ const isNarrow = () => window.matchMedia(NARROW).matches;
 const newId = () => `banner-${crypto.randomUUID().slice(0, 8)}`;
 
 /**
- * /admin/content, visual mode: the real home page in an iframe (edit mode), the owner types into it.
+ * /admin/content, visual mode: a real store page in an iframe (edit mode), the owner types into it.
  * This component keeps the draft, mirrors it into the preview, shows the selected item's details in
  * both languages and saves only the parts that changed, with the same actions and checks as the form.
  */
 export function VisualContentEditor({
   initial,
   defaultTexts,
+  gameSlug,
   owner,
 }: {
   initial: Draft;
   defaultTexts: Record<string, LocalizedText>;
+  /** A game to show the "inside a game" page with; undefined = no games. */
+  gameSlug: string | undefined;
   owner: boolean;
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial);
   const [locale, setLocale] = useState<Locale>("id");
+  const [page, setPage] = useState<Page>("home");
+  const pageId = useId();
   // Until chosen: phone size on a phone or small tablet (the desktop preview would be too small to read).
   const [chosenDevice, setDevice] = useState<Device | null>(null);
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow, () => false);
@@ -301,6 +320,26 @@ export function VisualContentEditor({
     <div className="mt-6 grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0">
         <div className="mb-3 flex flex-wrap items-center gap-2">
+          <div className="w-60 max-sm:w-full">
+            <label id={`${pageId}-label`} htmlFor={pageId} className="sr-only">
+              {v.page}
+            </label>
+            <SelectMenu
+              id={pageId}
+              labelId={`${pageId}-label`}
+              value={page}
+              options={(Object.keys(PAGES) as Page[])
+                .filter((value) => value !== "gamepassGame" || gameSlug)
+                .map((value) => ({ value, label: v.pages[value] }))}
+              // The draft stays: changes on several pages are saved together.
+              onChange={(next) => {
+                if (next === page) return;
+                setReady(false);
+                setSelected(null);
+                setPage(next);
+              }}
+            />
+          </div>
           <Segmented
             label={v.language}
             value={locale}
@@ -322,20 +361,28 @@ export function VisualContentEditor({
           />
           <p className="min-w-0 flex-1 text-xs text-ink-500 max-sm:basis-full">{owner ? v.hint : v.readOnlyHint}</p>
         </div>
-        <Preview frameRef={frameRef} locale={locale} device={device} ready={ready} />
+        <Preview
+          frameRef={frameRef}
+          src={`/${locale}${PAGES[page]}${page === "gamepassGame" ? gameSlug : ""}`}
+          title={`${v.previewTitle}: ${v.pages[page]}`}
+          device={device}
+          ready={ready}
+        />
       </div>
 
       <aside className="grid content-start gap-4 lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)] lg:overflow-y-auto">
-        <Panel title={t.hero.title}>
-          <HeroDesignPicker
-            value={draft.hero}
-            disabled={!owner}
-            onChange={(hero) => {
-              setDraft((current) => ({ ...current, hero }));
-              frameRef.current?.contentWindow?.scrollTo({ top: 0 });
-            }}
-          />
-        </Panel>
+        {page === "home" ? (
+          <Panel title={t.hero.title}>
+            <HeroDesignPicker
+              value={draft.hero}
+              disabled={!owner}
+              onChange={(hero) => {
+                setDraft((current) => ({ ...current, hero }));
+                frameRef.current?.contentWindow?.scrollTo({ top: 0 });
+              }}
+            />
+          </Panel>
+        ) : null}
         <Inspector
           draft={draft}
           selected={selected}
@@ -431,12 +478,14 @@ function Segmented<T extends string>({
 /** The store page at phone or desktop width, scaled down to fit the space. */
 function Preview({
   frameRef,
-  locale,
+  src,
+  title,
   device,
   ready,
 }: {
   frameRef: React.RefObject<HTMLIFrameElement | null>;
-  locale: Locale;
+  src: string;
+  title: string;
   device: Device;
   ready: boolean;
 }) {
@@ -463,10 +512,10 @@ function Preview({
     >
       <iframe
         ref={frameRef}
-        // A new page per language; the editor sends its draft once the page says it is ready.
-        key={locale}
-        src={`/${locale}`}
-        title={v.previewTitle}
+        // A new frame per page and language; the editor sends its draft once the page says it is ready.
+        key={src}
+        src={src}
+        title={title}
         style={{
           width,
           height: box.height / scale,

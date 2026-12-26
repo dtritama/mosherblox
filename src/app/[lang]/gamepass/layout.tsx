@@ -1,3 +1,4 @@
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { GameGrid } from "@/components/gamepass/game-grid";
 import { Container } from "@/components/ui/container";
 import { SectionHeading } from "@/components/ui/section-heading";
@@ -27,10 +28,13 @@ export default async function GamepassLayout({ children }: LayoutProps<"/[lang]/
             eyebrow={t.eyebrow}
             title={
               <>
-                {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+                <EditableText path="gamepass.titleStart" />{" "}
+                <span className="text-highlight">
+                  <EditableText path="gamepass.titleHighlight" />
+                </span>
               </>
             }
-            description={t.description}
+            description={<EditableText path="gamepass.description" />}
           />
           <GameGrid />
         </section>

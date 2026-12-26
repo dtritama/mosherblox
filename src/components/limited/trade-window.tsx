@@ -3,6 +3,7 @@
 import { AnimatePresence, m } from "motion/react";
 import { ArrowUpDown, ExternalLink } from "lucide-react";
 
+import { EditableText } from "@/components/content-edit/edit-mode";
 import { LimitedImage } from "@/components/limited/limited-image";
 import { RobuxIcon } from "@/components/ui/robux-icon";
 import { formatNumber, interpolate } from "@/i18n/format";
@@ -26,7 +27,9 @@ export function TradeWindow({
   return (
     <section aria-label={t.window.title} className={cn("relative grid gap-1.5", className)}>
       <div className="rounded-2xl bg-brand-400 p-4 pb-6 text-coal">
-        <p className="text-sm font-semibold">{t.window.get}</p>
+        <p className="text-sm font-semibold">
+          <EditableText path="limited.window.get" />
+        </p>
         <AnimatePresence mode="wait" initial={false}>
           <m.div
             key={item?.id ?? "none"}
@@ -54,7 +57,7 @@ export function TradeWindow({
                     rel="noopener noreferrer"
                     className="mt-1 -mb-2 inline-flex min-h-11 items-center gap-1 text-xs font-semibold underline underline-offset-4"
                   >
-                    {t.viewOnRoblox}
+                    <EditableText path="limited.viewOnRoblox" />
                     <ExternalLink className="size-3" aria-hidden="true" />
                     <span className="sr-only">{dict.contact.newTab}</span>
                   </a>
@@ -63,7 +66,9 @@ export function TradeWindow({
             ) : (
               <>
                 <span className="size-24 shrink-0 rounded-2xl border-2 border-dashed border-coal/40" />
-                <p className="font-semibold">{t.window.any}</p>
+                <p className="font-semibold">
+                  <EditableText path="limited.window.any" />
+                </p>
               </>
             )}
           </m.div>
@@ -76,7 +81,9 @@ export function TradeWindow({
         >
           <ArrowUpDown className="size-4" />
         </span>
-        <p className="text-sm font-semibold">{t.window.give}</p>
+        <p className="text-sm font-semibold">
+          <EditableText path="limited.window.give" />
+        </p>
         <div className="mt-3 flex items-center gap-4">
           <span className="flex shrink-0">
             {small.slice(0, 3).map((entry, index) => (
@@ -88,8 +95,12 @@ export function TradeWindow({
             ))}
           </span>
           <div className="min-w-0">
-            <p className="leading-tight font-bold">{t.window.small}</p>
-            <p className="mt-1 text-xs text-ink-700">{t.window.smallHint}</p>
+            <p className="leading-tight font-bold">
+              <EditableText path="limited.window.small" />
+            </p>
+            <p className="mt-1 text-xs text-ink-700">
+              <EditableText path="limited.window.smallHint" />
+            </p>
           </div>
         </div>
       </div>

@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type Ref } from "react";
 import { flushSync } from "react-dom";
 
+import { EditableText, useContentEdit } from "@/components/content-edit/edit-mode";
 import { Field, inputClass, Step, SummaryRow } from "@/components/checkout/form-parts";
 import { OrderSuccess } from "@/components/checkout/order-success";
 import { PaymentPicker } from "@/components/checkout/payment-picker";
@@ -52,6 +53,8 @@ import {
 
 /** `/limited?item=<id>`: the order steps of one item. */
 const ITEM_PARAM = "item";
+/** `?item=preview`: the content editor shows the steps with the first item, whatever its stock. */
+const PREVIEW_ITEM = "preview";
 
 const emptyDraft = {
   terms: [] as TradeTerm[],
@@ -106,7 +109,11 @@ export function LimitedView({
   };
 
   // Taken by someone else meanwhile = nothing picked.
-  const item = catalog.items.find((entry) => entry.id === itemId && limitedState(entry, holds) === "available");
+  const { editing } = useContentEdit();
+  const item =
+    editing && itemId === PREVIEW_ITEM
+      ? catalog.items[0]
+      : catalog.items.find((entry) => entry.id === itemId && limitedState(entry, holds) === "available");
   const payments = useCheckoutPayments();
   const payment = payments.find((entry) => entry.id === draft.paymentId && acceptsAmount(entry, item?.price ?? 0));
   const validate = () =>
@@ -212,7 +219,7 @@ export function LimitedView({
             className="mb-3 inline-flex min-h-11 items-center gap-2 rounded-xl text-sm font-semibold text-ink-700 transition-colors hover:text-ink-900"
           >
             <ArrowLeft className="size-4" aria-hidden="true" />
-            {t.allItems}
+            <EditableText path="limited.allItems" />
           </a>
         ) : (
           <SectionHeading
@@ -221,10 +228,13 @@ export function LimitedView({
             eyebrow={t.eyebrow}
             title={
               <>
-                {t.titleStart} <span className="text-highlight">{t.titleHighlight}</span>
+                <EditableText path="limited.titleStart" />{" "}
+                <span className="text-highlight">
+                  <EditableText path="limited.titleHighlight" />
+                </span>
               </>
             }
-            description={t.description}
+            description={<EditableText path="limited.description" />}
           />
         )}
 
@@ -274,7 +284,7 @@ export function LimitedView({
 
                   {item ? <ChosenItem item={item} left={limitedLeft(item, holds)} titleRef={titleRef} /> : <NoItems />}
 
-                  <Step number={1} title={t.steps.trade}>
+                  <Step number={1} title={<EditableText path="limited.steps.trade" />}>
                     <TradeWindow item={item} small={catalog.small} className="mb-5 lg:hidden" />
                     <TradeTerms
                       accepted={draft.terms}
@@ -287,7 +297,7 @@ export function LimitedView({
 
                   {!empty ? (
                     <>
-                      <Step number={2} title={t.steps.account}>
+                      <Step number={2} title={<EditableText path="limited.steps.account" />}>
                         <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
                           <div className="min-w-0">
                             <Field
@@ -296,7 +306,7 @@ export function LimitedView({
                               hint={
                                 <>
                                   <UserCheck className="size-3.5 shrink-0 text-brand-600" aria-hidden="true" />
-                                  {t.username}
+                                  <EditableText path="limited.username" />
                                 </>
                               }
                             >
@@ -359,7 +369,11 @@ export function LimitedView({
                         </div>
                       </Step>
 
-                      <Step number={3} title={t.steps.payment} error={errorText(errors.payment)}>
+                      <Step
+                        number={3}
+                        title={<EditableText path="limited.steps.payment" />}
+                        error={errorText(errors.payment)}
+                      >
                         <PaymentPicker
                           name="limited-payment"
                           value={draft.paymentId}
@@ -383,7 +397,9 @@ export function LimitedView({
                 {/* Trade window + summary: sticky on desktop */}
                 <aside className="hidden border-l border-brand-100 p-6 lg:block">
                   <div className="sticky top-24">
-                    <h2 className="mb-3 font-semibold text-ink-900">{t.window.title}</h2>
+                    <h2 className="mb-3 font-semibold text-ink-900">
+                      <EditableText path="limited.window.title" />
+                    </h2>
                     <TradeWindow item={item} small={catalog.small} />
                     {!empty ? (
                       <>

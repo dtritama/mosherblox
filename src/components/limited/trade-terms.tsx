@@ -4,6 +4,7 @@ import { Check, ChevronDown, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { EditableText, useContentEdit } from "@/components/content-edit/edit-mode";
 import { LimitedImage } from "@/components/limited/limited-image";
 import { localeHref } from "@/i18n/config";
 import { formatNumber, interpolate } from "@/i18n/format";
@@ -36,10 +37,12 @@ export function TradeTerms({
 }) {
   const { locale, dict } = useI18n();
   const t = dict.limited.terms;
+  // Clicks do nothing in the content editor: show the guide so its texts can be edited.
+  const { editing } = useContentEdit();
   const row = (term: TradeTerm, children: ReactNode) => (
     <Term
-      title={t[term].title}
-      text={t[term].text}
+      title={<EditableText path={`limited.terms.${term}.title`} />}
+      text={<EditableText path={`limited.terms.${term}.text`} />}
       checked={accepted.includes(term)}
       invalid={invalid && !accepted.includes(term)}
       readOnly={readOnly}
@@ -51,12 +54,16 @@ export function TradeTerms({
 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)]">
-      {!readOnly ? <p className="mb-3 text-sm text-ink-500">{t.intro}</p> : null}
+      {!readOnly ? (
+        <p className="mb-3 text-sm text-ink-500">
+          <EditableText path="limited.terms.intro" />
+        </p>
+      ) : null}
       <ul className="divide-y-2 divide-brand-100 overflow-hidden rounded-2xl border-2 border-brand-100">
         {row(
           "plus",
           <Link href={localeHref(locale, "/roblox-plus")} className={linkClass}>
-            {t.plus.buy}
+            <EditableText path="limited.terms.plus.buy" />
           </Link>,
         )}
         {row(
@@ -64,7 +71,9 @@ export function TradeTerms({
           <>
             {small.length > 0 ? (
               <>
-                <p className="text-sm font-semibold text-ink-900">{t.small.examples}</p>
+                <p className="text-sm font-semibold text-ink-900">
+                  <EditableText path="limited.terms.small.examples" />
+                </p>
                 <ul className="mt-2 grid grid-cols-[minmax(0,1fr)] gap-x-4 gap-y-1 sm:grid-cols-2">
                   {small.map((item) => (
                     <li key={item.assetId}>
@@ -93,20 +102,22 @@ export function TradeTerms({
                 </ul>
               </>
             ) : null}
-            <p className="mt-3 rounded-xl bg-blush-50 px-3 py-2.5 text-sm text-blush-900">{t.small.hold}</p>
+            <p className="mt-3 rounded-xl bg-blush-50 px-3 py-2.5 text-sm text-blush-900">
+              <EditableText path="limited.terms.small.hold" />
+            </p>
           </>,
         )}
         {row(
           "settings",
-          <details className="group/guide">
+          <details className="group/guide" open={editing || undefined}>
             <summary className={cn(linkClass, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
-              {t.settings.guide}
+              <EditableText path="limited.terms.settings.guide" />
               <ChevronDown className="size-4 transition-transform group-open/guide:rotate-180" aria-hidden="true" />
             </summary>
             <ol className="mt-1 grid list-decimal gap-2.5 pl-5 text-sm text-ink-700 marker:font-semibold marker:text-ink-900">
-              {t.settings.steps.map((step, index) => (
-                <li key={step}>
-                  {step}
+              {t.settings.steps.map((_, index) => (
+                <li key={index}>
+                  <EditableText path={`limited.terms.settings.steps.${index}`} />
                   {index === 1 ? (
                     // Setting names as Roblox writes them (English in the app too).
                     <dl className="mt-2 divide-y divide-brand-100 rounded-xl border border-brand-100 bg-white">
@@ -128,9 +139,11 @@ export function TradeTerms({
                 </li>
               ))}
             </ol>
-            <p className="mt-3 text-sm text-ink-700">{t.settings.tip}</p>
+            <p className="mt-3 text-sm text-ink-700">
+              <EditableText path="limited.terms.settings.tip" />
+            </p>
             <a href={ROBLOX_TRADE_HELP} target="_blank" rel="noopener noreferrer" className={linkClass}>
-              {t.settings.source}
+              <EditableText path="limited.terms.settings.source" />
               <ExternalLink className="size-3.5" aria-hidden="true" />
               <span className="sr-only">{dict.contact.newTab}</span>
             </a>
@@ -155,8 +168,8 @@ function Term({
   onChange,
   children,
 }: {
-  title: string;
-  text: string;
+  title: ReactNode;
+  text: ReactNode;
   checked: boolean;
   invalid: boolean;
   readOnly: boolean;
