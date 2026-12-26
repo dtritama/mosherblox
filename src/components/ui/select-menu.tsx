@@ -61,6 +61,7 @@ export function SelectMenu<T extends string>({
       const right = document.documentElement.clientWidth - GAP - panel.offsetWidth;
       panel.style.left = `${Math.max(GAP, Math.min(rect.left, right))}px`;
       panel.style.maxHeight = `${height}px`;
+      panel.style.transformOrigin = up ? "bottom" : "top";
       panel.style.top = `${up ? rect.top - GAP - height : rect.bottom + GAP}px`;
     };
     place();
@@ -137,7 +138,10 @@ export function SelectMenu<T extends string>({
       >
         <span className="truncate">{options[selectedIndex]?.label}</span>
         <ChevronDown
-          className={cn("size-4 shrink-0 text-ink-500 transition-transform", open && "rotate-180")}
+          className={cn(
+            "size-4 shrink-0 text-ink-500 transition-transform duration-250 motion-reduce:transition-none",
+            open && "rotate-180",
+          )}
           aria-hidden="true"
         />
       </button>
@@ -150,7 +154,13 @@ export function SelectMenu<T extends string>({
         aria-labelledby={labelId}
         onBeforeToggle={(event) => event.newState === "open" && setActive(selectedIndex)}
         onToggle={(event) => setOpen(event.newState === "open")}
-        className="fixed inset-auto m-0 w-max overflow-y-auto overscroll-contain rounded-2xl border border-brand-200 bg-white p-1.5 text-ink-900 shadow-2xl"
+        className={cn(
+          "fixed inset-auto m-0 w-max overflow-y-auto overscroll-contain rounded-2xl border border-brand-200 bg-white p-1.5 text-ink-900 shadow-2xl",
+          // Unfolds from the field and folds back (display / overlay keep it on screen until it is done).
+          "pointer-events-none scale-x-[0.98] scale-y-90 opacity-0 transition-[opacity,scale,display,overlay] transition-discrete duration-150 ease-out",
+          "open:pointer-events-auto open:scale-100 open:opacity-100 open:duration-250 open:ease-[cubic-bezier(0.22,1,0.36,1)]",
+          "motion-reduce:transition-none starting:open:scale-x-[0.98] starting:open:scale-y-90 starting:open:opacity-0",
+        )}
       >
         {options.map((option, index) => {
           const selected = option.value === value;
